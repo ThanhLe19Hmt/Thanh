@@ -1111,7 +1111,7 @@ function Library:CreateWindow(options)
                     local state = default or false
                     local TogFrame = Create("Frame", {Parent = ItemContainer, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 24)})
                     
-                    Create("TextLabel", {Parent = TogFrame, Text = name, Font = Enum.Font.Gotham, TextSize = 12, TextColor3 = SubTextColor, BackgroundTransparency = 1, Size = UDim2.new(1, -60, 1, 0), Position = UDim2.new(0, 10, 0, 0), TextXAlignment = Enum.TextXAlignment.Left})
+                    local TogLabel = Create("TextLabel", {Parent = TogFrame, Text = name, Font = Enum.Font.Gotham, TextSize = 12, TextColor3 = SubTextColor, BackgroundTransparency = 1, Size = UDim2.new(1, -60, 1, 0), Position = UDim2.new(0, 10, 0, 0), TextXAlignment = Enum.TextXAlignment.Left})
                     
                     local Lever = Create("TextButton", {Parent = TogFrame, Text = "", BackgroundColor3 = state and AccentColor or Color3.fromRGB(45, 45, 50), Size = UDim2.new(0, 36, 0, 18), Position = UDim2.new(1, -46, 0.5, -9), AutoButtonColor = false})
                     Create("UICorner", {Parent = Lever, CornerRadius = UDim.new(1, 0)})
@@ -1120,7 +1120,16 @@ function Library:CreateWindow(options)
                     local Knob = Create("Frame", {Parent = Lever, BackgroundColor3 = Color3.fromRGB(255, 255, 255), Size = UDim2.new(0, 14, 0, 14), Position = state and UDim2.new(1, -16, 0.5, -7) or UDim2.new(0, 2, 0.5, -7)})
                     Create("UICorner", {Parent = Knob, CornerRadius = UDim.new(1, 0)})
 
+                    local disabled = false
+                    local function setDisabled(d)
+                        disabled = d and true or false
+                        TogLabel.TextTransparency = disabled and 0.6 or 0
+                        Lever.BackgroundTransparency = disabled and 0.6 or 0
+                        Knob.BackgroundTransparency = disabled and 0.4 or 0
+                    end
+
                     local function internalSet(val)
+                        if disabled and val then return end -- locked: can not be switched ON (OFF is always allowed)
                         state = val
                         Tween(Lever, {BackgroundColor3 = state and AccentColor or Color3.fromRGB(45, 45, 50)}, 0.3)
                         Tween(Knob, {Position = state and UDim2.new(1, -16, 0.5, -7) or UDim2.new(0, 2, 0.5, -7)}, 0.3)
@@ -1132,7 +1141,9 @@ function Library:CreateWindow(options)
 
                     if callback then callback(state) end
 
-                    Window.ConfigElements[name] = { Set = internalSet, Get = function() return state end }
+                    local obj = { Set = internalSet, Get = function() return state end, SetDisabled = setDisabled }
+                    Window.ConfigElements[name] = obj
+                    return obj
                 end
 
                 function Elements:AddSlider(name, min, max, default, callback, infoData)
