@@ -10,6 +10,14 @@ local UserInputService  = game:GetService("UserInputService")
 local Workspace         = game:GetService("Workspace")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+-- NPC entries in Workspace.NPC can be Models OR plain Folders (GetPivot does not exist on a Folder)
+local function npcPosition(npc)
+    if npc:IsA("BasePart") then return npc.Position end
+    if npc:IsA("Model") then return npc:GetPivot().Position end
+    local p = npc:FindFirstChildWhichIsA("BasePart", true)
+    return p and p.Position or Vector3.zero
+end
+
 local LP     = Players.LocalPlayer
 local Camera = Workspace.CurrentCamera
 
@@ -200,6 +208,9 @@ local lastWildFind = 0
 local VON = { enabled = false, busy = false, status = "OFF", farmJester = false, lastIslandTp = 0, spawnSeq = 0, deathSeq = 0, spawnAtClick = 0, watched = setmetatable({}, { __mode = "k" }), gen = 0, runGen = 0, state = "idle", tries = 0, beat = 0 } -- Auto VON JOESTAR (own loop, see bottom)
 local SB = { enabled = false, busy = false, selected = "Jotaro", state = "idle", tries = 0, beat = 0, gen = 0, runGen = 0,
     spawnSeq = 0, spawnAtFire = 0, cooldownUntil = 0, pendingAt = 0, farmMob = nil, lastIslandTp = 0 } -- Auto Boss Summon (NPC "SummonBoss")
+local GI = { enabled = false, busy = false, selected = "Giorno", state = "idle", tries = 0, beat = 0, gen = 0, runGen = 0,
+    spawnSeq = 0, spawnAtFire = 0, cooldownUntil = 0, pendingAt = 0, farmMob = nil, lastIslandTp = 0 } -- Auto Boss Summon (NPC GERSummon)
+local GR = { enabled = false, selected = "Wind Grimoire", farmMob = nil, lastIslandTp = 0, status = "OFF" } -- Auto Grimoires
 local farmEngaged = false      -- true only while a live target mob exists and we are on it
 local farmStatusCallback        -- set by the UI (updates the Target paragraph)
 local lastFarmMsg
@@ -494,20 +505,49 @@ function SB.find()
     return nil
 end
 
+do
+local giCache, giScanAt = nil, 0
+function GI.find()
+    if giCache and isAliveModel(giCache) then return giCache end
+    giCache = nil
+    if tick() - giScanAt < 0.3 then return nil end
+    giScanAt = tick()
+    local want = tostring(GI.selected or ""):lower()
+    if want == "" then return nil end
+    local function isBoss(o)
+        if not o:IsA("Model") or o:FindFirstChildOfClass("Humanoid") == nil then return false end
+        local n = o.Name:lower()
+        return (n == want or n:find(want, 1, true) ~= nil) and not n:find("summon", 1, true)
+            and isAliveModel(o) and getMobPart(o) ~= nil
+    end
+    local mr = getMobsRoot()
+    if mr then for _, o in ipairs(mr:GetDescendants()) do if isBoss(o) then giCache = o; return o end end end
+    for _, o in ipairs(Workspace:GetChildren()) do if isBoss(o) then giCache = o; return o end end
+    return nil
+end
+
+end
+
 local function autoFarmStepInner()
     farmEngaged = false
-    if VON.busy or SB.busy then return end -- summon sequence is moving the character
-    if not CONFIG.AutoFarm and not CONFIG.AutoBoss and not raidFarmActive and not VON.enabled and not SB.enabled then bossLocked = false; return end
+    if VON.busy or SB.busy or GI.busy then return end -- summon sequence is moving the character
+    if not CONFIG.AutoFarm and not CONFIG.AutoBoss and not raidFarmActive and not VON.enabled and not SB.enabled and not GI.enabled and not GR.enabled then bossLocked = false; return end
 
     local wantBoss = CONFIG.AutoBoss and not raidFarmActive and #CONFIG.BossNames > 0
     local wantMob = CONFIG.AutoFarm or raidFarmActive
     local targetName = raidFarmActive and "*" or CONFIG.TargetMobName
+    if GR.enabled and GR.farmMob and not raidFarmActive then
+        wantMob = true; targetName = GR.farmMob -- Auto Grimoires: farming a missing material (lowest priority override)
+    end
     if VON.enabled and VON.farmJester and not raidFarmActive then
         wantMob = true; targetName = "Jester" -- no Von Soul left: farm Jester until one drops
     end
 
     if SB.enabled and SB.farmMob and not raidFarmActive then
         wantMob = true; targetName = SB.farmMob -- missing summon items: farm the mob that drops them
+    end
+    if GI.enabled and GI.farmMob and not raidFarmActive then
+        wantMob = true; targetName = GI.farmMob -- missing summon items: farm the mob that drops them
     end
 
     if CONFIG.AutoBoss and not raidFarmActive then
@@ -553,6 +593,17 @@ local function autoFarmStepInner()
     -- 2b) boss summoned through the "SummonBoss" NPC list
     if not bossLocked and SB.enabled and not raidFarmActive then
         local bm = SB.find()
+        if bm then
+            bossLocked = true
+            currentTarget = bm
+            targetName = bm.Name
+            lastBossName = bm.Name
+        end
+    end
+
+    -- 2c) boss summoned through the "SummonBoss" NPC list
+    if not bossLocked and GI.enabled and not raidFarmActive then
+        local bm = GI.find()
         if bm then
             bossLocked = true
             currentTarget = bm
@@ -610,9 +661,9 @@ local function autoFarmStepInner()
     end
 end
 local function autoFarmStep()
-    if VON.busy or SB.busy then return end
+    if VON.busy or SB.busy or GI.busy then return end
     autoFarmStepInner()
-    if not (CONFIG.AutoFarm or CONFIG.AutoBoss or raidFarmActive or VON.enabled or SB.enabled) then
+    if not (CONFIG.AutoFarm or CONFIG.AutoBoss or raidFarmActive or VON.enabled or SB.enabled or GI.enabled or GR.enabled) then
         holdCFrame = nil
         return
     end
@@ -654,7 +705,7 @@ end
 
 -- Skills only fire while a hack feature (currently Auto Farm) is running
 local function isHackRunning()
-    return (CONFIG.AutoFarm or CONFIG.AutoBoss or raidFarmActive or VON.enabled or SB.enabled) and farmEngaged
+    return (CONFIG.AutoFarm or CONFIG.AutoBoss or raidFarmActive or VON.enabled or SB.enabled or GI.enabled or GR.enabled) and farmEngaged
 end
 
 -- ================= AUTO ROLL (Random Chance) =================
@@ -970,7 +1021,7 @@ local function castleStep()
     if not ensureCastleTicket() then castleStatus("No Castle Ticket (Backpack or storage)"); return end
     lastCastleOpen = tick()
     CASTLE.summoned = true
-    root.CFrame = CFrame.new(npc:GetPivot().Position + Vector3.new(0, 3, 6))
+    root.CFrame = CFrame.new(npcPosition(npc) + Vector3.new(0, 3, 6))
     task.wait(0.6)
     pcall(fireclickdetector, cd)
     castleStatus("Clicked INF Castle - waiting for the gate...")
@@ -1286,7 +1337,7 @@ local function craftSelected()
     local root = getMyRoot()
     if not root then return false, "Character not ready." end
     local part = w.cd.Parent
-    local target = part:IsA("BasePart") and part.Position or w.npc:GetPivot().Position
+    local target = part:IsA("BasePart") and part.Position or npcPosition(w.npc)
     local back = root.CFrame
     root.CFrame = CFrame.new(target + Vector3.new(0, 3, 6))
     task.wait(0.6)
@@ -1340,6 +1391,23 @@ local tabMain    = Window:CreateTab("Main", true, false)
 local tabSetting = Window:CreateTab("Setting", false, false)
 local tabOther   = Window:CreateTab("Other", false, false)
 local tabCfg     = Window:CreateTab("Config", false, false)
+
+-- ---------- UI helpers: only ONE of the three Auto Boss features may be on ----------
+local BOSSAUTO = {} -- key -> { title, tog (UI toggle), isOn(), off() }
+local function setTog(t, v)
+    if t == nil then return end
+    pcall(function() t.Set(v) end) -- library elements expose Set as a plain function (same as the dropdown)
+end
+-- while one Auto Boss is ON, the other two toggles are locked (can not be switched ON)
+local function bossRefreshLocks()
+    for key, m in pairs(BOSSAUTO) do
+        local lock = false
+        for k2, m2 in pairs(BOSSAUTO) do
+            if k2 ~= key and m2.isOn() then lock = true end
+        end
+        if m.tog and m.tog.SetDisabled then pcall(m.tog.SetDisabled, lock) end
+    end
+end
 
 -- ===================== MAIN =====================
 -- Page: Farm (Auto Farm + mob selection)
@@ -1426,8 +1494,9 @@ if not IN_RAID_MAP then
     end})
     local s3 = page:CreateSection("💀 VON JOESTAR", "Left")
     local vonPara
-    s3:Toggle({Title = "Auto VON JOESTAR", Id = "VON_ENABLED", Value = false, Callback = function(v)
+    local vonTog = s3:Toggle({Title = "Auto VON JOESTAR", Id = "VON_ENABLED", Value = false, Callback = function(v)
         VON.enabled = v
+        bossRefreshLocks()
         STORE.skip["Von Soul"] = v or nil -- Auto Store must never put the Von Soul back
         -- clean reset every time it is switched (ON or OFF): no stale state survives
         VON.gen = VON.gen + 1
@@ -1435,6 +1504,12 @@ if not IN_RAID_MAP then
         bossLocked = false; currentTarget = nil; farmEngaged = false
         VON.status = v and "ON" or "OFF"
     end})
+    BOSSAUTO.VON = { title = "Auto VON JOESTAR", tog = vonTog, isOn = function() return VON.enabled end, off = function()
+        VON.enabled = false; STORE.skip["Von Soul"] = nil
+        VON.gen = VON.gen + 1
+        VON.busy = false; VON.state = "idle"; VON.tries = 0; VON.cooldownUntil = 0; VON.farmJester = false
+        bossLocked = false; currentTarget = nil; farmEngaged = false; VON.status = "OFF"
+    end }
     vonPara = s3:Paragraph({Title = "VON JOESTAR status", Content = "OFF"})
     VON.setStatus = function(m) VON.status = m; pcall(function() vonPara:SetContent(m) end) end
     local s4 = page:CreateSection("👹 Boss Summon (NPC)", "Right")
@@ -1448,14 +1523,36 @@ if not IN_RAID_MAP then
             bossLocked = false; currentTarget = nil
         end
     end})
-    s4:Toggle({Title = "Auto Boss Summon", Id = "SB_ENABLED", Value = false, Callback = function(v)
+    local sbTog = s4:Toggle({Title = "Auto Boss Summon", Id = "SB_ENABLED", Value = false, Callback = function(v)
         SB.enabled = v
+        bossRefreshLocks()
         SB.gen = SB.gen + 1
         SB.busy = false; SB.state = "idle"; SB.tries = 0; SB.cooldownUntil = 0; SB.farmMob = nil
         bossLocked = false; currentTarget = nil; farmEngaged = false
     end})
+    BOSSAUTO.SB = { title = "Auto Boss Summon", tog = sbTog, isOn = function() return SB.enabled end, off = function()
+        SB.enabled = false; SB.gen = SB.gen + 1
+        SB.busy = false; SB.state = "idle"; SB.tries = 0; SB.cooldownUntil = 0; SB.farmMob = nil
+        bossLocked = false; currentTarget = nil; farmEngaged = false
+    end }
     sbPara = s4:Paragraph({Title = "Boss Summon status", Content = "OFF"})
     SB.setStatus = function(m) pcall(function() sbPara:SetContent(m) end) end
+    local s5 = page:CreateSection("🏆 Auto Boss Giorno", "Right")
+    local giPara
+    local giTog = s5:Toggle({Title = "Auto Boss Giorno", Id = "GI_ENABLED", Value = false, Callback = function(v)
+        GI.enabled = v
+        bossRefreshLocks()
+        GI.gen = GI.gen + 1
+        GI.busy = false; GI.state = "idle"; GI.tries = 0; GI.cooldownUntil = 0; GI.farmMob = nil
+        bossLocked = false; currentTarget = nil; farmEngaged = false
+    end})
+    BOSSAUTO.GI = { title = "Auto Boss Giorno", tog = giTog, isOn = function() return GI.enabled end, off = function()
+        GI.enabled = false; GI.gen = GI.gen + 1
+        GI.busy = false; GI.state = "idle"; GI.tries = 0; GI.cooldownUntil = 0; GI.farmMob = nil
+        bossLocked = false; currentTarget = nil; farmEngaged = false
+    end }
+    giPara = s5:Paragraph({Title = "Giorno status", Content = "OFF"})
+    GI.setStatus = function(m) pcall(function() giPara:SetContent(m) end) end
     s2:Paragraph({Title = "Random Auto Boss", Content = "A random living boss from your selected list is chosen. After it is defeated, another living selected boss is chosen automatically. Bosses that are not currently spawned are skipped."})
 end
 
@@ -1611,6 +1708,59 @@ if not IN_RAID_MAP then
         updateCraftPara()
     end})
     craftPara = sRight:Paragraph({Title = "Recipe", Content = "Pick a weapon on the left."})
+
+    -- Auto Grimoires (lives in this page: Other -> Weapon Craft)
+    local sGR = page:CreateSection("📖 Grimoires", "Left")
+    local GR_NAMES = {"Water Grimoire", "Wind Grimoire", "Fire Grimoire", "Diamond Grimoire", "Dark Grimoire", "Lightning Grimoire", "Yuno Grimoire", "Asta Grimoire"}
+    local grPara, grToggle
+    GR.setStatus = function(m) pcall(function() grPara:SetContent(m) end) end
+    GR.describe = function()
+        local r = GR.recipes and GR.recipes[GR.selected]
+        if not r then return "" end
+        local t = {}
+        for _, m in ipairs(r) do table.insert(t, "x" .. m[2] .. " " .. m[1]) end
+        return table.concat(t, ", ")
+    end
+    -- the toggle can not be greyed out by the UI library, so it is switched straight back off
+    GR.turnOff = function() setTog(grToggle, false) end
+    sGR:Dropdown({Title = "Grimoire", Options = GR_NAMES, Multi = false, Value = "Wind Grimoire", Callback = function(v)
+        local name = type(v) == "table" and v[1] or v
+        if type(name) == "string" and name ~= "" then
+            GR.selected = name; GR.farmMob = nil
+            if GR.owned and GR.owned(name) == true then
+                GR.setStatus("You already have " .. name .. " - Auto is blocked")
+            else
+                GR.setStatus((GR.describe() ~= "" and ("Needs: " .. GR.describe()) or name))
+            end
+        end
+    end})
+    grToggle = sGR:Toggle({Title = "Auto Grimoire (craft, farm missing orbs)", Id = "GRIMOIRE_AUTO", Value = false, Callback = function(v)
+        if v then
+            local own = GR.owned and GR.owned(GR.selected)
+            if own ~= false then -- crafted already (true) or cannot be read (nil): never allow it
+                GR.enabled = false; GR.farmMob = nil
+                local msg = own == true and ("You already have " .. GR.selected)
+                    or ("Cannot check whether " .. GR.selected .. " is crafted")
+                GR.setStatus(msg)
+                Library:Notify({Title = "Auto Grimoire", Description = msg, Duration = 4})
+                task.defer(GR.turnOff)
+                return
+            end
+        end
+        GR.enabled = v; GR.farmMob = nil
+        if not v then currentTarget = nil; farmEngaged = false end
+    end})
+    grPara = sGR:Paragraph({Title = "Grimoire status", Content = "OFF"})
+    pcall(function() -- one-time diagnostic: which functions does this UI library give a toggle?
+        if type(grToggle) == "table" then
+            local k = {}
+            for key in pairs(grToggle) do table.insert(k, tostring(key)) end
+            table.sort(k)
+            print("[Toggle API] " .. table.concat(k, ", "))
+        else
+            print("[Toggle API] toggle object type: " .. typeof(grToggle))
+        end
+    end)
 end
 
 -- ===================== CONFIG =====================
@@ -1867,7 +2017,7 @@ local function vonStep(gen)
         end
         local npc = findSummonNpc()
         if not npc then vonStatus('NPC "SUMMON VON JOESTAR" not found'); VON.cooldownUntil = tick() + 3; return end
-        local npcPos = npc:GetPivot().Position
+        local npcPos = npcPosition(npc)
         local spot = CFrame.new(npcPos + Vector3.new(0, 3, 6))
         local function hold()
             local r = getMyRoot()
@@ -1989,9 +2139,34 @@ local function itemCount(name)
     return n
 end
 
+-- NPC lookup by keywords (name OR any text shown on the NPC), never by one fixed name, because the game renames
+-- NPCs. In the NPC scan log the Giorno / Gold Experience Requiem NPC is "GERSummon" (the player has a "GER" script).
+local SB_NPC_KEYS = {}
+local sbNpcCache = {}
+local function sbFindNpc(boss)
+    local npcs = Workspace:FindFirstChild("NPC")
+    if not npcs then return nil end
+    local cached = sbNpcCache[boss]
+    if cached and cached.Parent then return cached end
+    local keys = SB_NPC_KEYS[boss] or { "summonboss" }
+    local function clickable(o) return o:FindFirstChildWhichIsA("ClickDetector", true) or o:FindFirstChildWhichIsA("ProximityPrompt", true) end
+    for _, key in ipairs(keys) do -- earlier keys are the more specific ones
+        for _, npc in ipairs(npcs:GetChildren()) do
+            local hit = npc.Name:lower():find(key, 1, true) ~= nil
+            if not hit then
+                for _, d in ipairs(npc:GetDescendants()) do
+                    if (d:IsA("TextLabel") or d:IsA("TextButton")) and d.Text:lower():find(key, 1, true) then hit = true; break end
+                end
+            end
+            if hit and clickable(npc) then sbNpcCache[boss] = npc; return npc end
+        end
+    end
+    return nil
+end
+
 local function sbStep(gen)
     local function cur() return SB.enabled and SB.gen == gen end
-    if VON.enabled then sbStatus("Turn off Auto VON JOESTAR first"); return end
+    if VON.enabled or GI.enabled then sbStatus("Turn off Auto VON JOESTAR / Auto Giorno first"); return end
     local boss = SB.find()
     if boss then
         SB.state = "fighting"; SB.tries = 0
@@ -2066,13 +2241,12 @@ local function sbStep(gen)
             spawned = fireAndCheck()
         else
             -- the server ignored the packet twice (maybe it needs us near the NPC): ONE attempt next to it, still no GUI
-            local npcs = Workspace:FindFirstChild("NPC")
-            local npc = npcs and npcs:FindFirstChild("SummonBoss")
+            local npc = sbFindNpc(SB.selected)
             local root = getMyRoot()
             if npc and root then
                 sbStatus("Server ignored the packet - trying next to the NPC...")
                 SB.busy = true
-                local npcPos = npc:GetPivot().Position
+                local npcPos = npcPosition(npc)
                 root.CFrame = CFrame.new(npcPos + Vector3.new(0, 3, 6))
                 task.wait(0.4)
                 spawned = fireAndCheck()
@@ -2120,6 +2294,341 @@ task.spawn(function()
         end
     end
 end)
+
+do
+-- ================= AUTO BOSS GIORNO (own toggle; NPC "GERSummon"/Polnareff; remote System.Summon1) =================
+-- idle -> System.Summon:FireServer(boss, GI_SUMMON_FLAG) (one packet, no GUI, no TP, no click)
+--      -> pending -> fighting -> idle. Nothing is taken out of storage.
+local GI_SUMMON_FLAG = true -- 2nd argument of the packet, exactly as the game sends it (change to false if it never summons)
+local function giStatus(m) if GI.setStatus and m ~= GI.lastMsg then GI.lastMsg = m; GI.setStatus(m) end end
+
+local function giWatch(model)
+    if GI.watched == nil then GI.watched = setmetatable({}, { __mode = "k" }) end
+    if GI.watched[model] then return end
+    GI.watched[model] = true
+    GI.spawnSeq = GI.spawnSeq + 1 -- counted the moment it appears, even if it dies in <1s
+end
+table.insert(conns, Workspace.DescendantAdded:Connect(function(o)
+    if not GI.enabled then return end
+    pcall(function()
+        local m = o:IsA("Humanoid") and o.Parent or (o:IsA("Model") and o) or nil
+        if not (m and m:IsA("Model")) then return end
+        local n, want = m.Name:lower(), tostring(GI.selected or ""):lower()
+        if want ~= "" and n:find(want, 1, true) and not n:find("summon", 1, true) then giWatch(m) end
+    end)
+end))
+
+-- Items a boss needs. Missing items -> go to the island and farm the mob that drops them.
+local GI_REQ = {
+    ["Giorno"] = { item = "Golden Orb", amount = 1, island = "Colosseum Island", mob = "Passione Member" },
+}
+
+local function itemCount(name)
+    local n = 0
+    local holders = { getBackpack(), LP.Character }
+    for _, h in ipairs(holders) do
+        for _, t in ipairs(h and h:GetChildren() or {}) do
+            if t:IsA("Tool") and t.Name == name then n += soulAmount(t) end
+        end
+    end
+    local data = LP:FindFirstChild("InvData") -- storage (nothing needs to be taken out)
+    local st = data and data:FindFirstChild(name)
+    if st then n += tonumber(st.Value) or 0 end
+    return n
+end
+
+-- NPC lookup by keywords (name OR any text shown on the NPC), never by one fixed name, because the game renames
+-- NPCs. In the NPC scan log the Giorno / Gold Experience Requiem NPC is "GERSummon" (the player has a "GER" script).
+local GI_NPC_KEYS = {
+    ["Giorno"] = { "polnareff", "giorno", "gersummon", "ger summon", "gold experience" },
+}
+local giNpcCache = {}
+local function giFindNpc(boss)
+    local npcs = Workspace:FindFirstChild("NPC")
+    if not npcs then return nil end
+    local cached = giNpcCache[boss]
+    if cached and cached.Parent then return cached end
+    local keys = GI_NPC_KEYS[boss] or { "summonboss" }
+    local function clickable(o) return o:FindFirstChildWhichIsA("ClickDetector", true) or o:FindFirstChildWhichIsA("ProximityPrompt", true) end
+    for _, key in ipairs(keys) do -- earlier keys are the more specific ones
+        for _, npc in ipairs(npcs:GetChildren()) do
+            local hit = npc.Name:lower():find(key, 1, true) ~= nil
+            if not hit then
+                for _, d in ipairs(npc:GetDescendants()) do
+                    if (d:IsA("TextLabel") or d:IsA("TextButton")) and d.Text:lower():find(key, 1, true) then hit = true; break end
+                end
+            end
+            if hit and clickable(npc) then giNpcCache[boss] = npc; return npc end
+        end
+    end
+    return nil
+end
+
+local function giStep(gen)
+    local function cur() return GI.enabled and GI.gen == gen end
+    if VON.enabled or SB.enabled then giStatus("Turn off Auto VON JOESTAR / Boss Summon first"); return end
+    local boss = GI.find()
+    if boss then
+        GI.state = "fighting"; GI.tries = 0
+        giStatus("Fighting " .. boss.Name)
+        return
+    end
+    if GI.state == "fighting" then
+        GI.state = "idle"; GI.cooldownUntil = tick() + 0.3
+        giStatus("Boss defeated - next round")
+        return
+    end
+    if GI.state == "pending" then
+        if GI.spawnSeq > GI.spawnAtFire then -- spawned and already dead
+            GI.state = "idle"; GI.cooldownUntil = tick() + 0.2
+            giStatus("Boss killed instantly - next round")
+            return
+        end
+        if tick() - GI.pendingAt < 12 then giStatus("Summoned - waiting for the boss..."); return end
+        GI.state = "idle"; GI.cooldownUntil = tick() + 0.5
+        giStatus("Boss did not appear - retrying")
+        return
+    end
+    -- missing items: TP to the island and farm the mob until enough have dropped, then summon
+    local req = GI_REQ[GI.selected]
+    if req then
+        local have = itemCount(req.item)
+        if have < req.amount then
+            GI.farmMob = req.mob
+            giStatus(("Need %d %s (have %d) - farming %s"):format(req.amount, req.item, have, req.mob))
+            local char = LP.Character
+            local isl = char and char:GetAttribute("Island")
+            if type(isl) == "string" and isl ~= req.island and tick() - GI.lastIslandTp > 5 then
+                GI.lastIslandTp = tick()
+                giStatus("Going to " .. req.island .. "...")
+                goToIsland(req.island)
+            end
+            return
+        end
+        GI.farmMob = nil
+    else
+        GI.farmMob = nil
+    end
+    if tick() < GI.cooldownUntil then return end
+    if GI.tries >= 3 then
+        giStatus("Summon failed 3 times - pausing 10s")
+        GI.tries = 0; GI.cooldownUntil = tick() + 10
+        return
+    end
+    local hum = LP.Character and LP.Character:FindFirstChildOfClass("Humanoid")
+    if not getMyRoot() or not hum or hum.Health <= 0 then return end
+
+    local ok, err = pcall(function()
+        local sys = ReplicatedStorage:FindFirstChild("System")
+        local remote = sys and sys:FindFirstChild("Summon1")
+        if not remote then giStatus("Summon remote not found"); GI.cooldownUntil = tick() + 3; return end
+
+        local function fireAndCheck()
+            GI.spawnAtFire = GI.spawnSeq
+            pcall(function() remote:FireServer(GI.selected) end) -- ONE packet, exactly what the GUI sends: Summon1:FireServer("Giorno")
+            local t = tick()
+            while cur() and tick() - t < 3 do
+                if GI.spawnSeq > GI.spawnAtFire or GI.find() then return true end
+                task.wait(0.1)
+            end
+            return false
+        end
+
+        -- Normal path: just send the packet from wherever we are (no TP, no click, no GUI).
+        local spawned
+        if GI.tries < 2 then
+            giStatus("Summoning " .. tostring(GI.selected) .. "...")
+            spawned = fireAndCheck()
+        else
+            -- the server ignored the packet twice (maybe it needs us near the NPC): ONE attempt next to it, still no GUI
+            local npc = giFindNpc(GI.selected)
+            local root = getMyRoot()
+            if npc and root then
+                giStatus("Server ignored the packet - trying next to the NPC...")
+                GI.busy = true
+                local npcPos = npcPosition(npc)
+                root.CFrame = CFrame.new(npcPos + Vector3.new(0, 3, 6))
+                task.wait(0.4)
+                spawned = fireAndCheck()
+                GI.busy = false
+            else
+                spawned = fireAndCheck()
+            end
+        end
+        if not cur() then return end
+        if spawned then
+            GI.state = "pending"; GI.pendingAt = tick(); GI.tries = 0
+        else
+            GI.tries += 1; GI.cooldownUntil = tick() + 1.5
+            giStatus("Boss did not spawn (missing items?) - retry " .. GI.tries .. "/3")
+        end
+    end)
+    if GI.gen == gen then GI.busy = false end
+    if not ok then giStatus("Error: " .. tostring(err)); GI.cooldownUntil = tick() + 2 end
+end
+
+function GI.run(gen)
+    GI.beat = tick()
+    while alive and GI.enabled and GI.gen == gen do
+        task.wait(0.15)
+        GI.beat = tick()
+        local ok, err = pcall(giStep, gen)
+        if not ok then
+            if GI.gen == gen then GI.busy = false end
+            giStatus("Error: " .. tostring(err)); task.wait(1)
+        end
+    end
+end
+
+task.spawn(function()
+    while alive do
+        task.wait(0.3)
+        if GI.enabled then
+            if GI.runGen ~= GI.gen then
+                GI.runGen = GI.gen
+                task.spawn(GI.run, GI.gen)
+            elseif tick() - GI.beat > 15 then
+                GI.gen = GI.gen + 1; GI.busy = false; GI.state = "idle"; GI.tries = 0; GI.farmMob = nil
+                bossLocked = false; currentTarget = nil
+            end
+        end
+    end
+end)
+
+end
+
+-- ================= AUTO GRIMOIRES =================
+-- Crafting = System.Grimoire:FireServer("<Name> Grimoire"). Missing materials are farmed on their island
+-- (Black Orb / Holy Fragment have no auto farm: the loop stops there). A grimoire that is already crafted
+-- cannot be enabled: ownership is checked first and the craft itself is verified by the orbs being consumed.
+do
+    local RECIPES = {
+        ["Water Grimoire"]     = { {"Blue Orb", 150}, {"Holy Fragment", 10} },
+        ["Wind Grimoire"]      = { {"Green Orb", 150}, {"Holy Fragment", 15} },
+        ["Fire Grimoire"]      = { {"Red Orb", 150}, {"Green Orb", 50}, {"Holy Fragment", 20} },
+        ["Diamond Grimoire"]   = { {"Blue Orb", 150}, {"Diamond Orb", 150}, {"Holy Fragment", 30} },
+        ["Dark Grimoire"]      = { {"Dark Orb", 150}, {"Black Orb", 50}, {"Holy Fragment", 30} },
+        ["Lightning Grimoire"] = { {"Blue Orb", 250}, {"Lightning Orb", 150}, {"Holy Fragment", 40} },
+        ["Yuno Grimoire"]      = { {"Wind Orb", 250}, {"Green Orb", 500}, {"Holy Fragment", 300} },
+        ["Asta Grimoire"]      = { {"Black Orb", 250}, {"Dark Orb", 500}, {"Demon Orb", 150} },
+    }
+    GR.recipes = RECIPES
+    local FARM = { -- material -> island + mob
+        ["Blue Orb"]      = { island = "Rock Island",   mob = "Sonic" },
+        ["Green Orb"]     = { island = "Rock Island",   mob = "Green Lantern" },
+        ["Red Orb"]       = { island = "Rock Island",   mob = "Spiderman" },
+        ["Diamond Orb"]   = { island = "Clover Island", mob = "Diamond Knight" },
+        ["Dark Orb"]      = { island = "Dark Island",   mob = "Darkness man" },
+        ["Lightning Orb"] = { island = "Clover Island", mob = "Lightning Knight" },
+        ["Wind Orb"]      = { island = "Clover Island", mob = "Wind Knight" },
+        ["Demon Orb"]     = { island = "Clover Island", mob = "Dark Knight" },
+    }
+    local NO_AUTO = { ["Black Orb"] = true, ["Holy Fragment"] = true }
+
+    local function grStatus(m) if m ~= GR.lastMsg then GR.lastMsg = m; if GR.setStatus then GR.setStatus(m) end end end
+
+    local function resolveMobName(name) -- the game's capitalisation may differ ("Darkness man" / "Darkness Man")
+        local mr = getMobsRoot()
+        if mr then
+            local low = name:lower()
+            for _, m in ipairs(mr:GetDescendants()) do
+                if m:IsA("Model") and m.Name:lower() == low then return m.Name end
+            end
+        end
+        return name
+    end
+
+    -- Ownership (verified in the scan): Player.AlreadyBuy.Grimoire["<Name> Grimoire"] is a BoolValue, true once
+    -- crafted. A press on an OWNED grimoire equips/unequips it, so we must never fire the remote for one.
+    -- Returns true / false, or nil when the flag cannot be read (then nothing is fired).
+    local function owned(name)
+        local ab = LP:FindFirstChild("AlreadyBuy")
+        local folder = ab and ab:FindFirstChild("Grimoire")
+        local v = folder and folder:FindFirstChild(name)
+        if v and v:IsA("BoolValue") then return v.Value == true end
+        return nil
+    end
+    GR.owned = owned
+
+    local function total(recipe)
+        local n = 0
+        for _, m in ipairs(recipe) do n += itemCount(m[1]) end
+        return n
+    end
+
+    local function stop(msg)
+        grStatus(msg)
+        GR.enabled = false; GR.farmMob = nil; currentTarget = nil
+        if GR.turnOff then GR.turnOff() end
+    end
+
+    local function grStep()
+        local recipe = RECIPES[GR.selected]
+        if not recipe then return end
+        local own = owned(GR.selected)
+        if own == nil then stop("Cannot read whether " .. GR.selected .. " is crafted - Auto blocked for safety"); return end
+        if own then stop("You already have " .. GR.selected .. " – Auto-blocked"); return end
+
+        -- missing materials: farm the first one that has an auto farm; Black Orb / Holy Fragment are skipped
+        -- (you get those yourself) and never block the rest.
+        local farmable, farmHave, unsupported = nil, 0, nil
+        for _, m in ipairs(recipe) do
+            local h = itemCount(m[1])
+            if h < m[2] then
+                if NO_AUTO[m[1]] then
+                    unsupported = unsupported or ("%s %d/%d"):format(m[1], h, m[2])
+                elseif not farmable then
+                    farmable, farmHave = m, h
+                end
+            end
+        end
+        if farmable then
+            local f = FARM[farmable[1]]
+            if not f then GR.farmMob = nil; grStatus("No farm source for " .. farmable[1]); return end
+            GR.farmMob = resolveMobName(f.mob)
+            grStatus(("Farming %s for %s (%d/%d)%s"):format(f.mob, farmable[1], farmHave, farmable[2],
+                unsupported and (" | you still need: " .. unsupported) or ""))
+            local isl = LP.Character and LP.Character:GetAttribute("Island")
+            if type(isl) == "string" and isl ~= f.island and tick() - GR.lastIslandTp > 5 then
+                GR.lastIslandTp = tick()
+                goToIsland(f.island) -- also moves the hold point, so nothing pulls us back
+            end
+            return
+        end
+        if unsupported then
+            -- only materials without auto farm are missing: wait here (not stopping) until you have them
+            GR.farmMob = nil
+            grStatus("Waiting for you to get: " .. unsupported .. " (no auto farm for it)")
+            return
+        end
+
+        -- everything is there: craft once and check that the materials were really consumed
+        GR.farmMob = nil
+        local sys = ReplicatedStorage:FindFirstChild("System")
+        local remote = sys and sys:FindFirstChild("Grimoire")
+        if not remote then stop("Grimoire remote not found"); return end
+        local before = total(recipe)
+        grStatus("Crafting " .. GR.selected .. "...")
+        pcall(function() remote:FireServer(GR.selected) end) -- one packet, exactly what the GUI sends
+        local t = tick()
+        repeat task.wait(0.2) until total(recipe) < before or tick() - t > 4
+        if total(recipe) < before then
+            stop(GR.selected .. " crafted!")
+        else
+            stop(GR.selected .. ": server did not craft it (already crafted?) - stopped")
+        end
+    end
+
+    task.spawn(function()
+        while alive do
+            task.wait(0.5)
+            if GR.enabled then
+                local ok, err = pcall(grStep)
+                if not ok then grStatus("Error: " .. tostring(err)) end
+            end
+        end
+    end)
+end
 
 -- ================= AUTO STORE LOOP =================
 task.spawn(function()
