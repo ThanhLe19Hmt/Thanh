@@ -41,6 +41,12 @@ local HoverColor = Color3.fromRGB(38, 38, 52)
 local TextColor = Color3.fromRGB(240, 240, 245)
 local SubTextColor = Color3.fromRGB(150, 152, 165)
 
+local ThemeRefs = {}
+local ThemeProps = {"BackgroundColor3", "TextColor3", "ImageColor3", "ScrollBarImageColor3", "Color"}
+local function RegisterTheme(inst, prop)
+    table.insert(ThemeRefs, {inst, prop})
+end
+
 local GlassClasses = {Frame = true, TextButton = true, TextBox = true, ScrollingFrame = true}
 
 local function Create(className, properties)
@@ -59,6 +65,14 @@ local function Create(className, properties)
         if not properties.TextWrapped and not properties.RichText and properties.TextTruncate == nil then
             instance.TextTruncate = Enum.TextTruncate.AtEnd
         end
+    end
+
+    for _, prop in ipairs(ThemeProps) do
+        if properties[prop] == AccentColor then RegisterTheme(instance, prop) end
+    end
+    -- toggle levers switch between gray and accent: always themed
+    if className == "TextButton" and properties.Size == UDim2.new(0, 36, 0, 18) and properties.BackgroundColor3 ~= AccentColor then
+        RegisterTheme(instance, "BackgroundColor3")
     end
 
     -- Fluent-style glass: cards / inputs get default translucency
@@ -374,6 +388,34 @@ function SaveManager:BuildConfigTab(tab, folderName)
             Callback = function(c) Library:SetTheme(nil, c) end
         })
         ThemeSection:Button({
+            Title = "Random Color",
+            Callback = function() Library:SetThemeUI(Library:RandomTheme()) end
+        })
+        local autoToken = 0
+        local window = self.Window
+        ThemeSection:Toggle({
+            Title = "Auto Change Color (1s)",
+            Value = false,
+            Callback = function(on)
+                autoToken = autoToken + 1
+                local token = autoToken
+                if not on then return end
+                task.spawn(function()
+                    local curA, curB = AccentColor, SecondaryColor
+                    while autoToken == token and window.MainFrame.Parent do
+                        local a, b = Library:RandomTheme()
+                        for i = 1, 8 do
+                            if autoToken ~= token then return end
+                            Library:SetThemeUI(curA:Lerp(a, i / 8), curB:Lerp(b, i / 8))
+                            task.wait(0.1)
+                        end
+                        curA, curB = a, b
+                        task.wait(0.2)
+                    end
+                end)
+            end
+        })
+        ThemeSection:Button({
             Title = "Reset Theme",
             Callback = function() Library:ResetTheme() end
         })
@@ -413,6 +455,24 @@ function Library:ResetTheme()
     else
         Library:SetTheme(a, b)
     end
+end
+
+function Library:SetThemeUI(a, b)
+    local els = Library.SaveManager.Window and Library.SaveManager.Window.ConfigElements
+    if els and els["Accent Color"] and els["Secondary Color"] then
+        els["Accent Color"].Set(a:ToHex())
+        els["Secondary Color"].Set(b:ToHex())
+    else
+        Library:SetTheme(a, b)
+    end
+end
+
+function Library:RandomTheme()
+    local h = math.random()
+    local dir = (math.random() > 0.5) and 1 or -1
+    local a = Color3.fromHSV(h, 0.7 + math.random() * 0.3, 0.9 + math.random() * 0.1)
+    local b = Color3.fromHSV((h + 0.08 * dir) % 1, 0.9, 0.3)
+    return a, b
 end
 
 function Library:CreateWindow(options)
@@ -650,20 +710,15 @@ function Library:CreateWindow(options)
         StrokeGrad.Color = seq
         GlowGrad.Color = seq
         if oldA ~= newA then
-            for _, d in ipairs(ScreenGui:GetDescendants()) do
-                if d:IsA("GuiObject") then
-                    if d.BackgroundColor3 == oldA then d.BackgroundColor3 = newA end
-                    if (d:IsA("TextLabel") or d:IsA("TextButton") or d:IsA("TextBox")) and d.TextColor3 == oldA then
-                        d.TextColor3 = newA
-                    elseif (d:IsA("ImageLabel") or d:IsA("ImageButton")) and d.ImageColor3 == oldA then
-                        d.ImageColor3 = newA
-                    elseif d:IsA("ScrollingFrame") and d.ScrollBarImageColor3 == oldA then
-                        d.ScrollBarImageColor3 = newA
-                    end
-                elseif d:IsA("UIStroke") and d.Color == oldA then
-                    d.Color = newA
+            local keep = {}
+            for _, ref in ipairs(ThemeRefs) do
+                local inst, prop = ref[1], ref[2]
+                if inst.Parent then
+                    keep[#keep + 1] = ref
+                    if inst[prop] == oldA then inst[prop] = newA end
                 end
             end
+            ThemeRefs = keep
         end
         saveToken = saveToken + 1
         local token = saveToken
@@ -1694,7 +1749,7 @@ function Library:CreateWindow(options)
                     Create("UICorner", {Parent = CreateBtn, CornerRadius = UDim.new(0, 4)})
                     AddBounce(CreateBtn)
 
-                    local DeleteTogBtn = Create("TextButton", {Parent = Controls, Text = "Delete Mode: OFF", Font = Enum.Font.GothamBold, TextSize = 12, TextColor3 = TextColor, BackgroundColor3 = Color3.fromRGB(45, 45, 50), Size = UDim2.new(0.5, -5, 0, 26), Position = UDim2.new(0.5, 5, 0, 35), AutoButtonColor = false})
+                    local DeleteTogBtn = Create("TextButton", {Parent = Controls, Text = "Delete: OFF", Font = Enum.Font.GothamBold, TextSize = 12, TextColor3 = TextColor, BackgroundColor3 = Color3.fromRGB(45, 45, 50), Size = UDim2.new(0.5, -5, 0, 26), Position = UDim2.new(0.5, 5, 0, 35), AutoButtonColor = false})
                     Create("UICorner", {Parent = DeleteTogBtn, CornerRadius = UDim.new(0, 4)})
                     AddBounce(DeleteTogBtn)
 
@@ -1713,7 +1768,7 @@ function Library:CreateWindow(options)
                         Description = "Welcome to the Saves System. Here are your instructions:\n\n" ..
                         "1. Create a Save: Type a name in the text box below and click 'Create Save'. This executes the configuration saving.\n" ..
                         "2. Create a Name: Any string is valid. Naming it the exact same as an existing save will not overwrite the old one; it inherently creates a new duplicate file seamlessly.\n" ..
-                        "3. Delete a Save Loader: Click 'Delete Mode: OFF' to toggle it ON. Click the file you want deleted (it turns red). Click 'Delete Selected'. A prompt will appear; click Yes to permanently erase.\n" ..
+                        "3. Delete a Save Loader: Click 'Delete: OFF' to toggle it ON. Click the file you want deleted (it turns red). Click 'Delete Selected'. A prompt will appear; click Yes to permanently erase.\n" ..
                         "4. Saves Loader Functionality: The system pulls all modified user data (Toggles, Sliders, Colors) and exports it securely as JSON to your workspace. Clicking 'Load' pulls it back in.\n" ..
                         "5. Edit / Overwrite: Click 'Edit' on a save. Change the name inside the input box, then click 'Save Edit'. This effectively edits the target.\n" ..
                         "6. Unedit Saves Loader: If you mistakenly clicked 'Edit' or 'Delete Mode', simply click the 'Cancel' button to back out without causing changes."
@@ -1855,7 +1910,7 @@ function Library:CreateWindow(options)
                     DeleteTogBtn.MouseButton1Click:Connect(function()
                         if editMode then return end
                         deleteMode = not deleteMode
-                        DeleteTogBtn.Text = deleteMode and "Delete Mode: ON" or "Delete Mode: OFF"
+                        DeleteTogBtn.Text = deleteMode and "Delete: ON" or "Delete: OFF"
                         Tween(DeleteTogBtn, {BackgroundColor3 = deleteMode and Color3.fromRGB(180, 50, 50) or Color3.fromRGB(45, 45, 50)}, 0.2)
                         
                         ActionArea.Visible = deleteMode
@@ -1909,7 +1964,7 @@ function Library:CreateWindow(options)
                             Tween(AutoloadKnob, {Position = UDim2.new(0, 2, 0.5, -7)}, 0.3)
                         end
                         deleteMode = false
-                        DeleteTogBtn.Text = "Delete Mode: OFF"
+                        DeleteTogBtn.Text = "Delete: OFF"
                         DeleteTogBtn.BackgroundColor3 = Color3.fromRGB(45, 45, 50)
                         ActionArea.Visible = false
                         CreateBtn.Visible = true
@@ -1925,7 +1980,7 @@ function Library:CreateWindow(options)
                     CancelActionBtn.MouseButton1Click:Connect(function()
                         editMode = false
                         deleteMode = false
-                        DeleteTogBtn.Text = "Delete Mode: OFF"
+                        DeleteTogBtn.Text = "Delete: OFF"
                         DeleteTogBtn.BackgroundColor3 = Color3.fromRGB(45, 45, 50)
                         ActionArea.Visible = false
                         CreateBtn.Visible = true
