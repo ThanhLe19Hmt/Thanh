@@ -30,8 +30,8 @@ end
 
 
 local Themes = {
-    Red  = {Accent = Color3.fromRGB(235, 50, 75),  Secondary = Color3.fromRGB(60, 130, 255)},
-    Blue = {Accent = Color3.fromRGB(60, 130, 255), Secondary = Color3.fromRGB(235, 50, 75)},
+    Red  = {Accent = Color3.fromRGB(235, 50, 75),  Secondary = Color3.fromRGB(110, 12, 28)},
+    Blue = {Accent = Color3.fromRGB(60, 130, 255), Secondary = Color3.fromRGB(10, 30, 90)},
 }
 local AccentColor = Themes.Red.Accent
 local SecondaryColor = Themes.Red.Secondary
@@ -548,19 +548,21 @@ function Library:CreateWindow(options)
     local SLIDE = 14
 
     -- CanvasGroup: whole window renders as one texture -> fade is a single cheap op
-    local MainFrame = Create("CanvasGroup", {Parent = ScreenGui, BackgroundColor3 = BackgroundColor, BackgroundTransparency = MAIN_BG_TRANSPARENCY, GroupTransparency = 1, Size = windowSize, Position = UDim2.new(0.5, 0, 0.5, SLIDE), AnchorPoint = Vector2.new(0.5, 0.5), ClipsDescendants = true, Active = true})
+    local Root = Create("Frame", {Parent = ScreenGui, BackgroundTransparency = 1, Size = windowSize, Position = UDim2.new(0.5, 0, 0.5, SLIDE), AnchorPoint = Vector2.new(0.5, 0.5)})
+    local MainFrame = Create("CanvasGroup", {Parent = Root, BackgroundColor3 = BackgroundColor, BackgroundTransparency = MAIN_BG_TRANSPARENCY, GroupTransparency = 1, Size = UDim2.new(1, 0, 1, 0), Position = UDim2.new(0, 0, 0, 0), ClipsDescendants = true, Active = true})
     Create("UICorner", {Parent = MainFrame, CornerRadius = UDim.new(0, 10)})
     local MainStroke = Create("UIStroke", {Parent = MainFrame, Color = Color3.new(1, 1, 1), Thickness = 1.2, Transparency = 0.3})
     Create("UIGradient", {Parent = MainStroke, Color = ColorSequence.new(AccentColor, SecondaryColor), Rotation = 45})
 
-    -- tinted glass overlay (red -> blue)
+    -- tinted glass overlay (red -> black)
     local Glow = Create("Frame", {Parent = MainFrame, BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, Size = UDim2.new(1, 0, 1, 0), Active = false})
     Create("UIGradient", {Parent = Glow, Color = ColorSequence.new(AccentColor, SecondaryColor), Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, 0.86), NumberSequenceKeypoint.new(1, 0.93)}), Rotation = 35})
 
     local BottomDragHitbox = Create("Frame", {
-        Parent = ScreenGui,
+        Parent = Root,
         BackgroundTransparency = 1,
-        Size = UDim2.new(0, 350, 0, 30),
+        Size = UDim2.new(0.6, 0, 0, 30),
+        Position = UDim2.new(0.5, 0, 1, 22),
         AnchorPoint = Vector2.new(0.5, 0.5),
         ZIndex = 145,
         Active = true
@@ -577,21 +579,12 @@ function Library:CreateWindow(options)
     })
     Create("UICorner", {Parent = FloatingBottomBar, CornerRadius = UDim.new(1, 0)})
 
-    MakeDraggable(BottomDragHitbox, MainFrame)
+    MakeDraggable(BottomDragHitbox, Root)
 
-    -- event-driven (replaces the old per-frame RenderStepped loop)
-    local function SyncBar()
-        local p, s = MainFrame.AbsolutePosition, MainFrame.AbsoluteSize
-        BottomDragHitbox.Size = UDim2.fromOffset(s.X * 0.6, 30)
-        BottomDragHitbox.Position = UDim2.fromOffset(p.X + s.X / 2, p.Y + s.Y + 20)
-    end
-    MainFrame:GetPropertyChangedSignal("AbsolutePosition"):Connect(SyncBar)
-    MainFrame:GetPropertyChangedSignal("AbsoluteSize"):Connect(SyncBar)
     MainFrame:GetPropertyChangedSignal("Visible"):Connect(function() BottomDragHitbox.Visible = MainFrame.Visible end)
-    SyncBar()
 
     local TopBar = Create("Frame", {Parent = MainFrame, BackgroundColor3 = BackgroundColor, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 40), Position = UDim2.new(0, 0, 0, 0), Active = true})
-    MakeDraggable(TopBar, MainFrame)
+    MakeDraggable(TopBar, Root)
     
     local titleOffsetX = 15
     if topbarLogo then
@@ -651,27 +644,29 @@ function Library:CreateWindow(options)
         SaveManager:SetMap(mapOption)
     end
 
-    local restorePos = UDim2.new(0.5, 0, 0.5, 0)
+    local restorePos = Root.Position - UDim2.fromOffset(0, SLIDE)
     local busy = false
 
     local function ShowMain()
         busy = true
-        MainFrame.Position = restorePos + UDim2.fromOffset(0, SLIDE)
+        Root.Position = restorePos + UDim2.fromOffset(0, SLIDE)
         MainFrame.GroupTransparency = 1
         MainFrame.Visible = true
-        Tween(MainFrame, {GroupTransparency = 0, Position = restorePos}, 0.3)
+        Tween(MainFrame, {GroupTransparency = 0}, 0.3)
+        Tween(Root, {Position = restorePos}, 0.3)
         Tween(FloatingBottomBar, {BackgroundTransparency = BAR_TRANSPARENCY}, 0.3)
         task.delay(0.32, function() busy = false end)
     end
 
     local function HideMain(after)
         busy = true
-        restorePos = MainFrame.Position
-        Tween(MainFrame, {GroupTransparency = 1, Position = restorePos + UDim2.fromOffset(0, SLIDE)}, 0.22)
+        restorePos = Root.Position
+        Tween(MainFrame, {GroupTransparency = 1}, 0.22)
+        Tween(Root, {Position = restorePos + UDim2.fromOffset(0, SLIDE)}, 0.22)
         Tween(FloatingBottomBar, {BackgroundTransparency = 1}, 0.22)
         task.delay(0.24, function()
             MainFrame.Visible = false
-            MainFrame.Position = restorePos
+            Root.Position = restorePos
             busy = false
             if after then after() end
         end)
@@ -1671,7 +1666,7 @@ function Library:CreateWindow(options)
                                 Create("UICorner", {Parent = StarBtn, CornerRadius = UDim.new(0, 4)})
                                 AddBounce(StarBtn)
 
-                                local LoadBtn = Create("TextButton", {Parent = Row, Text = "Load", Font = Enum.Font.GothamBold, TextSize = 10, TextColor3 = TextColor, BackgroundColor3 = Color3.fromRGB(50, 110, 220), Size = UDim2.new(0, 32, 0, 20), Position = UDim2.new(1, -77, 0.5, -10), AutoButtonColor = false})
+                                local LoadBtn = Create("TextButton", {Parent = Row, Text = "Load", Font = Enum.Font.GothamBold, TextSize = 10, TextColor3 = TextColor, BackgroundColor3 = Color3.fromRGB(150, 32, 48), Size = UDim2.new(0, 32, 0, 20), Position = UDim2.new(1, -77, 0.5, -10), AutoButtonColor = false})
                                 Create("UICorner", {Parent = LoadBtn, CornerRadius = UDim.new(0, 4)})
                                 AddBounce(LoadBtn)
 
