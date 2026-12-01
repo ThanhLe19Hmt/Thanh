@@ -821,6 +821,7 @@ function Library:CreateWindow(options)
         busy = true
         Root.Position = restorePos + UDim2.fromOffset(0, SLIDE)
         MainFrame.GroupTransparency = 1
+        Root.Visible = true
         MainFrame.Visible = true
         Tween(MainFrame, {GroupTransparency = 0}, 0.3)
         Tween(Root, {Position = restorePos}, 0.3)
@@ -836,6 +837,7 @@ function Library:CreateWindow(options)
         Tween(FloatingBottomBar, {BackgroundTransparency = 1}, 0.22)
         task.delay(0.24, function()
             MainFrame.Visible = false
+            Root.Visible = false -- Root was still Active and kept blocking clicks
             Root.Position = restorePos
             busy = false
             if after then after() end
