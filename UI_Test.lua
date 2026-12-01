@@ -362,11 +362,57 @@ function SaveManager:BuildConfigTab(tab, folderName)
                 self.Window:SetTransparency(state and 0.4 or 0.15)
             end
         })
+        local ThemeSection = Page:CreateSection("Menu Theme")
+        ThemeSection:ColorPicker({
+            Title = "Accent Color",
+            Value = AccentColor,
+            Callback = function(c) Library:SetTheme(c, nil) end
+        })
+        ThemeSection:ColorPicker({
+            Title = "Secondary Color",
+            Value = SecondaryColor,
+            Callback = function(c) Library:SetTheme(nil, c) end
+        })
+        ThemeSection:Button({
+            Title = "Reset Theme",
+            Callback = function() Library:ResetTheme() end
+        })
     end
     local SaveSection = Page:CreateSection("Save Manager")
     SaveSection:AddConfigManager(self.Folder)
 
     return Page, UISection, SaveSection
+end
+
+-- ===== Theme (live recolor + persistent) =====
+local function ThemeFile()
+    return Library.SaveManager.BaseFolder .. "/theme.json"
+end
+
+local function LoadSavedTheme()
+    local ok, raw = pcall(function() return _readfile(ThemeFile()) end)
+    if not ok or type(raw) ~= "string" or raw == "" then return end
+    local okD, data = pcall(function() return HttpService:JSONDecode(raw) end)
+    if not okD or type(data) ~= "table" then return end
+    local okA, a = pcall(Color3.fromHex, tostring(data.Accent))
+    local okS, sec = pcall(Color3.fromHex, tostring(data.Secondary))
+    if okA then AccentColor = a end
+    if okS then SecondaryColor = sec end
+end
+
+function Library:SetTheme(accent, secondary)
+    if Library._ApplyTheme then Library._ApplyTheme(accent, secondary) end
+end
+
+function Library:ResetTheme()
+    local els = Library.SaveManager.Window and Library.SaveManager.Window.ConfigElements
+    local a, b = Themes.Red.Accent, Themes.Red.Secondary
+    if els and els["Accent Color"] and els["Secondary Color"] then
+        els["Accent Color"].Set(a:ToHex())
+        els["Secondary Color"].Set(b:ToHex())
+    else
+        Library:SetTheme(a, b)
+    end
 end
 
 function Library:CreateWindow(options)
@@ -425,6 +471,15 @@ function Library:CreateWindow(options)
         end
     elseif type(options) == "string" then
         hubName = options
+    end
+
+    do
+        local oldA = AccentColor
+        pcall(function()
+            if not _isfolder(Library.SaveManager.BaseFolder) then _makefolder(Library.SaveManager.BaseFolder) end
+        end)
+        LoadSavedTheme()
+        if subColor == oldA then subColor = AccentColor end
     end
 
     local uniqueID = HttpService:GenerateGUID(false)
@@ -552,11 +607,11 @@ function Library:CreateWindow(options)
     local MainFrame = Create("CanvasGroup", {Parent = Root, BackgroundColor3 = BackgroundColor, BackgroundTransparency = MAIN_BG_TRANSPARENCY, GroupTransparency = 1, Size = UDim2.new(1, 0, 1, 0), Position = UDim2.new(0, 0, 0, 0), ClipsDescendants = true, Active = true})
     Create("UICorner", {Parent = MainFrame, CornerRadius = UDim.new(0, 10)})
     local MainStroke = Create("UIStroke", {Parent = MainFrame, Color = Color3.new(1, 1, 1), Thickness = 1.2, Transparency = 0.3})
-    Create("UIGradient", {Parent = MainStroke, Color = ColorSequence.new(AccentColor, SecondaryColor), Rotation = 45})
+    local StrokeGrad = Create("UIGradient", {Name = "ThemeGrad", Parent = MainStroke, Color = ColorSequence.new(AccentColor, SecondaryColor), Rotation = 45})
 
     -- tinted glass overlay (red -> black)
     local Glow = Create("Frame", {Parent = MainFrame, BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, Size = UDim2.new(1, 0, 1, 0), Active = false})
-    Create("UIGradient", {Parent = Glow, Color = ColorSequence.new(AccentColor, SecondaryColor), Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, 0.86), NumberSequenceKeypoint.new(1, 0.93)}), Rotation = 35})
+    local GlowGrad = Create("UIGradient", {Name = "ThemeGrad", Parent = Glow, Color = ColorSequence.new(AccentColor, SecondaryColor), Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, 0.86), NumberSequenceKeypoint.new(1, 0.93)}), Rotation = 35})
 
     local BottomDragHitbox = Create("Frame", {
         Parent = Root,
@@ -582,6 +637,52 @@ function Library:CreateWindow(options)
     MakeDraggable(BottomDragHitbox, Root)
 
     MainFrame:GetPropertyChangedSignal("Visible"):Connect(function() BottomDragHitbox.Visible = MainFrame.Visible end)
+
+    local pendingA, pendingS, applyQueued, saveToken = nil, nil, false, 0
+    local function RunTheme()
+        applyQueued = false
+        local newA, newS = pendingA or AccentColor, pendingS or SecondaryColor
+        pendingA, pendingS = nil, nil
+        local oldA = AccentColor
+        if newA == oldA and newS == SecondaryColor then return end
+        AccentColor, SecondaryColor = newA, newS
+        local seq = ColorSequence.new(newA, newS)
+        StrokeGrad.Color = seq
+        GlowGrad.Color = seq
+        if oldA ~= newA then
+            for _, d in ipairs(ScreenGui:GetDescendants()) do
+                if d:IsA("GuiObject") then
+                    if d.BackgroundColor3 == oldA then d.BackgroundColor3 = newA end
+                    if (d:IsA("TextLabel") or d:IsA("TextButton") or d:IsA("TextBox")) and d.TextColor3 == oldA then
+                        d.TextColor3 = newA
+                    elseif (d:IsA("ImageLabel") or d:IsA("ImageButton")) and d.ImageColor3 == oldA then
+                        d.ImageColor3 = newA
+                    elseif d:IsA("ScrollingFrame") and d.ScrollBarImageColor3 == oldA then
+                        d.ScrollBarImageColor3 = newA
+                    end
+                elseif d:IsA("UIStroke") and d.Color == oldA then
+                    d.Color = newA
+                end
+            end
+        end
+        saveToken = saveToken + 1
+        local token = saveToken
+        task.delay(0.6, function()
+            if token ~= saveToken then return end
+            pcall(function()
+                local base = Library.SaveManager.BaseFolder
+                if not _isfolder(base) then _makefolder(base) end
+                _writefile(ThemeFile(), HttpService:JSONEncode({Accent = AccentColor:ToHex(), Secondary = SecondaryColor:ToHex()}))
+            end)
+        end)
+    end
+    Library._ApplyTheme = function(a, b)
+        pendingA = a or pendingA
+        pendingS = b or pendingS
+        if applyQueued then return end
+        applyQueued = true
+        task.delay(0.05, RunTheme)
+    end
 
     local TopBar = Create("Frame", {Parent = MainFrame, BackgroundColor3 = BackgroundColor, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 40), Position = UDim2.new(0, 0, 0, 0), Active = true})
     MakeDraggable(TopBar, Root)
@@ -1660,7 +1761,7 @@ function Library:CreateWindow(options)
                                 local Row = Create("Frame", {Parent = Monitor, BackgroundColor3 = BackgroundColor, Size = UDim2.new(1, 0, 0, 30)})
                                 Create("UICorner", {Parent = Row, CornerRadius = UDim.new(0, 4)})
                                 
-                                local Title = Create("TextLabel", {Parent = Row, Text = displayFName, Font = Enum.Font.Gotham, TextSize = 12, TextColor3 = TextColor, BackgroundTransparency = 1, Size = UDim2.new(1, -84, 1, 0), Position = UDim2.new(0, 10, 0, 0), TextXAlignment = Enum.TextXAlignment.Left})
+                                local Title = Create("TextLabel", {Parent = Row, Text = displayFName, Font = Enum.Font.Gotham, TextSize = 12, TextColor3 = TextColor, BackgroundTransparency = 1, ClipsDescendants = true, Size = UDim2.new(1, -120, 1, 0), Position = UDim2.new(0, 10, 0, 0), TextXAlignment = Enum.TextXAlignment.Left})
                                 
                                 local StarBtn = Create("TextButton", {Parent = Row, Text = isAutoload and "★" or "☆", Font = Enum.Font.GothamBold, TextSize = 14, TextColor3 = isAutoload and Color3.fromRGB(255, 215, 0) or SubTextColor, BackgroundColor3 = Color3.fromRGB(45, 45, 50), Size = UDim2.new(0, 22, 0, 20), Position = UDim2.new(1, -103, 0.5, -10), AutoButtonColor = false})
                                 Create("UICorner", {Parent = StarBtn, CornerRadius = UDim.new(0, 4)})
