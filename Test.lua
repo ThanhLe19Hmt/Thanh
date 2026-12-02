@@ -2,84 +2,61 @@
 -- SAKURA | Jood Piece | MarvenRiz UI Lib
 -- ESP + Auto Farm + Auto Skills Z/X/C/V + Auto Roll
 -- UI: MarvenRizLib (loaded from GitHub)
+local Players, RunService, Workspace, ReplicatedStorage, npcPosition, LP, Camera, okLib, Library, CONFIG, MAX_WEAPONS, ATTACK_INTERVAL, ROLL_INTERVAL, getMobsRoot, isMobModel, getHP, getMobPart, getMyRoot, clearAllESP, updateBillboards, scanAndApply, vfxConn, bindCamShake, applyVFXFilter, currentTarget, lastAttack, raidFarmActive, lastWildFind, VON, SB, GI, WOU, HL, GYU, GR, farmEngaged, farmStatusCallback, farmStatus, setTargetMobName, getBackpack, refreshingWeapons, listWeaponNames, selectedSet, skillLock, skillWindowUntil, lastBossSelection, lastBossName, holdCFrame, bossLocked, isAliveModel, autoFarmStep, isHackRunning, rollPara, autoRollStep, islandESP, islandFolder, getIslandPoints, clearIslandESP, buildIslandESP, selectedIsland, tpDropdown, lastIslandNames, getIslandNames, teleportToIsland, goToIsland, STORE, getInvRemote, invokeTimeout, storeOnce, alive, STATS, RANK_ORDER, ARS, arsStatus, arsKeyCount, CASTLE, castlePara, castleStatus, setRaidFarm, CRAFT, craftDropdown, craftPara, dataValue, fmtNum, refreshCraftList, updateCraftPara, craftSelected, conns, skillDbg, islandPara, MySaveManager, Window, IN_RAID_MAP, tabMain, tabSetting, tabOther, tabCfg, BOSSAUTO, setTog, bossRefreshLocks, targetPara, mobPara, mobDropdown, weaponDropdown, labelToMob, refreshingDropdown, soulAmount, itemCount
+do
 -- ============================================================
 
-local Players           = game:GetService("Players")
-local RunService        = game:GetService("RunService")
+Players           = game:GetService("Players")
+RunService        = game:GetService("RunService")
 local UserInputService  = game:GetService("UserInputService")
-local Workspace         = game:GetService("Workspace")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
+Workspace         = game:GetService("Workspace")
+ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 -- NPC entries in Workspace.NPC can be Models OR plain Folders (GetPivot does not exist on a Folder)
-local function npcPosition(npc)
+function npcPosition(npc)
     if npc:IsA("BasePart") then return npc.Position end
     if npc:IsA("Model") then return npc:GetPivot().Position end
     local p = npc:FindFirstChildWhichIsA("BasePart", true)
     return p and p.Position or Vector3.zero
 end
 
-local LP     = Players.LocalPlayer
-local Camera = Workspace.CurrentCamera
+LP     = Players.LocalPlayer
+Camera = Workspace.CurrentCamera
 
+end
+do
 -- =================== LOAD MARVENRIZ UI LIB ===================
--- ===== Executor compatibility shims (Delta mobile / weak executors) =====
 do
     local env = (getgenv and getgenv()) or _G
     local function def(name, fn)
-        if rawget(env, name) == nil and _G[name] == nil then pcall(function() env[name] = fn end) end
+        if rawget(env, name) == nil and rawget(_G, name) == nil then pcall(function() env[name] = fn end) end
     end
     def("cloneref", function(o) return o end)
-    def("gethui", function() return game:GetService("CoreGui") end)
-    def("getgenv", function() return _G end)
-    def("protect_gui", function() end)
-    def("newcclosure", function(f) return f end)
-    def("checkcaller", function() return true end)
-    def("hookfunction", function(f) return f end)
-    def("getconnections", function() return {} end)
-    def("setclipboard", function() end)
-    def("isfile", function() return false end)
-    def("isfolder", function() return false end)
-    def("makefolder", function() end)
-    def("writefile", function() end)
-    def("readfile", function() return "" end)
-    def("delfile", function() end)
-    def("listfiles", function() return {} end)
-    def("setfpscap", function() end)
     def("keyrelease", function() end)
-    if not rawget(env, "request") and not _G.request then
-        pcall(function() env.request = http_request or (syn and syn.request) or (http and http.request) or (fluxus and fluxus.request) end)
-    end
 end
-
 local LIB_URL = "https://raw.githubusercontent.com/ThanhLe19Hmt/Thanh/refs/heads/main/MarvenRizLib.lua"
 local function fetchLib()
     local body
     for _ = 1, 3 do
-        local ok, res = pcall(function() return game:HttpGet(LIB_URL, true) end)
+        local ok, res = pcall(function() return game:HttpGet(LIB_URL) end)
         if ok and type(res) == "string" and #res > 100 then body = res break end
-        if not ok then
-            local ok2, res2 = pcall(function()
-                local r = (request or http_request or (syn and syn.request))
-                return r and r({Url = LIB_URL, Method = "GET"}).Body
-            end)
-            if ok2 and type(res2) == "string" and #res2 > 100 then body = res2 break end
-        end
         task.wait(1)
     end
-    assert(body, "MarvenRizLib: download failed (check internet / Delta HttpGet)")
+    assert(body, "MarvenRizLib: download failed")
     local fn, err = loadstring(body)
     assert(fn, "MarvenRizLib: compile error: " .. tostring(err))
     return fn()
 end
-local okLib, Library = pcall(fetchLib)
+okLib, Library = pcall(fetchLib)
 if not okLib then
     warn("[MarvenRiz] UI lib failed: " .. tostring(Library))
-    pcall(function() game:GetService("StarterGui"):SetCore("SendNotification", {Title="MarvenRiz", Text="UI lib error: "..tostring(Library):sub(1,120), Duration=10}) end)
     return
 end
 
+end
+do
 -- ================= CONFIG =================
-local CONFIG = {
+CONFIG = {
     Enabled        = true,
     MaxDistance    = 2000,
     ShowHighlight  = true,
@@ -117,39 +94,43 @@ local CONFIG = {
     StatsGoalRank      = "SSS",
 	StatsUseGems       = false,    -- true = use Gems to keep rolling when out of Stats Keys
 }
-local MAX_WEAPONS     = 2    -- weapon lock: at most this many weapons can be used
-local ATTACK_INTERVAL = 0.05 -- fixed attack speed (seconds)
-local ROLL_INTERVAL   = 1.0  -- fixed delay between rolls (seconds)
+MAX_WEAPONS     = 2    -- weapon lock: at most this many weapons can be used
+ATTACK_INTERVAL = 0.05 -- fixed attack speed (seconds)
+ROLL_INTERVAL   = 1.0  -- fixed delay between rolls (seconds)
 
+end
+do
 -- ================= HELPERS =================
-local function getMobsRoot() return Workspace:FindFirstChild("Mobs") end
+function getMobsRoot() return Workspace:FindFirstChild("Mobs") end
 
-local function isMobModel(inst)
+function isMobModel(inst)
     if not inst or not inst:IsA("Model") then return false end
     if not inst:FindFirstChildOfClass("Humanoid") then return false end
     if Players:GetPlayerFromCharacter(inst) then return false end
     return true
 end
 
-local function getHP(model)
+function getHP(model)
     local hum = model:FindFirstChildOfClass("Humanoid")
     if not hum then return 0, 0 end
     return hum.Health, hum.MaxHealth
 end
 
-local function getMobPart(model)
+function getMobPart(model)
     return model:FindFirstChild("HumanoidRootPart")
         or model:FindFirstChild("Head")
         or model:FindFirstChildWhichIsA("BasePart")
 end
 
-local function getMyRoot()
+function getMyRoot()
     if LP.Character then
         return LP.Character:FindFirstChild("HumanoidRootPart")
     end
     return nil
 end
 
+end
+do
 -- ================= ESP =================
 local activeESP = {}
 
@@ -161,7 +142,7 @@ local function clearESP(model)
     activeESP[model] = nil
 end
 
-local function clearAllESP()
+function clearAllESP()
     for model in pairs(activeESP) do clearESP(model) end
     activeESP = {}
 end
@@ -217,7 +198,7 @@ local function createESP(model)
     end
 end
 
-local function updateBillboards()
+function updateBillboards()
     for model, data in pairs(activeESP) do
         if not model.Parent then clearESP(model); continue end
         local bb = data.billboard
@@ -235,7 +216,7 @@ local function updateBillboards()
     end
 end
 
-local function scanAndApply()
+function scanAndApply()
     if not CONFIG.Enabled then clearAllESP(); return end
     local root = getMobsRoot()
     if not root then return end
@@ -260,13 +241,15 @@ local function scanAndApply()
     end
 end
 
+end
+do
 -- ================= DISABLE VFX + CAMERA SHAKE =================
 local VFX_CLASSES = {
     ParticleEmitter = true, Beam = true, Trail = true, Fire = true,
     Smoke = true, Sparkles = true, Explosion = true,
     PointLight = true, SpotLight = true, SurfaceLight = true,
 }
-local vfxConn
+
 local function stripVFX(inst)
     if VFX_CLASSES[inst.ClassName] then pcall(function() inst:Destroy() end) end
 end
@@ -283,7 +266,7 @@ local function camRestoreFn()
     local cam = Workspace.CurrentCamera
     if cam and camCapture then cam.CFrame = camCapture end
 end
-local function bindCamShake(on)
+function bindCamShake(on)
     if on == camBound then return end
     camBound = on
     if on then
@@ -296,7 +279,7 @@ local function bindCamShake(on)
     end
 end
 
-local function applyVFXFilter(on)
+function applyVFXFilter(on)
     if vfxConn then pcall(function() vfxConn:Disconnect() end); vfxConn = nil end
     bindCamShake(on)
     if not on then return end
@@ -319,34 +302,36 @@ task.spawn(function()
     end
 end)
 
+end
+do
 -- ================= AUTO FARM =================
-local currentTarget = nil
-local lastAttack = 0
+currentTarget = nil
+lastAttack = 0
 local lastTargetName = nil
-local raidFarmActive = false   -- Auto Castle Raid: farm every mob in the raid map (independent of Auto Farm)
-local lastWildFind = 0
-local VON = { enabled = false, busy = false, status = "OFF", farmJester = false, lastIslandTp = 0, spawnSeq = 0, deathSeq = 0, spawnAtClick = 0, watched = setmetatable({}, { __mode = "k" }), gen = 0, runGen = 0, state = "idle", tries = 0, beat = 0 } -- Auto VON JOESTAR (own loop, see bottom)
-local SB = { enabled = false, busy = false, selected = "Jotaro", state = "idle", tries = 0, beat = 0, gen = 0, runGen = 0,
+raidFarmActive = false   -- Auto Castle Raid: farm every mob in the raid map (independent of Auto Farm)
+lastWildFind = 0
+VON = { enabled = false, busy = false, status = "OFF", farmJester = false, lastIslandTp = 0, spawnSeq = 0, deathSeq = 0, spawnAtClick = 0, watched = setmetatable({}, { __mode = "k" }), gen = 0, runGen = 0, state = "idle", tries = 0, beat = 0 } -- Auto VON JOESTAR (own loop, see bottom)
+SB = { enabled = false, busy = false, selected = "Jotaro", state = "idle", tries = 0, beat = 0, gen = 0, runGen = 0,
     spawnSeq = 0, spawnAtFire = 0, cooldownUntil = 0, pendingAt = 0, farmMob = nil, lastIslandTp = 0 } -- Auto Boss Summon (NPC "SummonBoss")
-local GI = { enabled = false, busy = false, selected = "Giorno", state = "idle", tries = 0, beat = 0, gen = 0, runGen = 0,
+GI = { enabled = false, busy = false, selected = "Giorno", state = "idle", tries = 0, beat = 0, gen = 0, runGen = 0,
     spawnSeq = 0, spawnAtFire = 0, cooldownUntil = 0, pendingAt = 0, farmMob = nil, lastIslandTp = 0 } -- Auto Boss Summon (NPC GERSummon)
-local WOU = { enabled = false, busy = false, selected = "WoU", state = "idle", tries = 0, beat = 0, gen = 0, runGen = 0,
+WOU = { enabled = false, busy = false, selected = "WoU", state = "idle", tries = 0, beat = 0, gen = 0, runGen = 0,
     spawnSeq = 0, spawnAtFire = 0, cooldownUntil = 0, pendingAt = 0, farmMob = nil, lastIslandTp = 0 } -- Auto Boss WoU (50 Stand Arrow)
-local HL = { enabled = false, busy = false, selected = "Homelander", state = "idle", tries = 0, beat = 0, gen = 0, runGen = 0,
+HL = { enabled = false, busy = false, selected = "Homelander", state = "idle", tries = 0, beat = 0, gen = 0, runGen = 0,
     spawnSeq = 0, spawnAtFire = 0, cooldownUntil = 0, pendingAt = 0, farmMob = nil, lastIslandTp = 0 } -- Auto Boss Homelander
-local GYU = { enabled = false, busy = false, selected = "Gyutaro", state = "idle", tries = 0, beat = 0, gen = 0, runGen = 0,
+GYU = { enabled = false, busy = false, selected = "Gyutaro", state = "idle", tries = 0, beat = 0, gen = 0, runGen = 0,
     spawnSeq = 0, spawnAtFire = 0, cooldownUntil = 0, pendingAt = 0, farmMob = nil, lastIslandTp = 0 } -- Auto Boss Gyutaro
-local GR = { enabled = false, selected = "Wind Grimoire", farmMob = nil, lastIslandTp = 0, status = "OFF" } -- Auto Grimoires
-local farmEngaged = false      -- true only while a live target mob exists and we are on it
-local farmStatusCallback        -- set by the UI (updates the Target paragraph)
+GR = { enabled = false, selected = "Wind Grimoire", farmMob = nil, lastIslandTp = 0, status = "OFF" } -- Auto Grimoires
+farmEngaged = false      -- true only while a live target mob exists and we are on it
+--  set by the UI (updates the Target paragraph)
 local lastFarmMsg
-local function farmStatus(msg)
+function farmStatus(msg)
     if msg == lastFarmMsg then return end
     lastFarmMsg = msg
     if farmStatusCallback then pcall(farmStatusCallback, msg) end
 end
 
-local function setTargetMobName(name)
+function setTargetMobName(name)
     CONFIG.TargetMobName = name
     if name ~= lastTargetName then
         currentTarget = nil
@@ -354,18 +339,20 @@ local function setTargetMobName(name)
     end
 end
 
+end
+do
 -- ================= WEAPONS (multi-equip) =================
 -- Verified by scan: several Tools can stay in the Character at the same time
 -- (EquipTool on the first one, then Tool.Parent = Character for the rest).
-local function getBackpack()
+function getBackpack()
     return LP:FindFirstChildOfClass("Backpack") or LP:FindFirstChild("Backpack")
 end
 
 local knownWeapons = {}          -- weapon name -> last time it was seen in Character/Backpack
-local refreshingWeapons = false  -- true while the dropdown list is being refreshed
+refreshingWeapons = false  -- true while the dropdown list is being refreshed
 local WEAPON_FORGET_AFTER = 20   -- seconds a weapon must be missing (while alive) to be dropped
 
-local function listWeaponNames()
+function listWeaponNames()
     local now = tick()
     local char = LP.Character
     local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -402,14 +389,14 @@ local function listWeaponNames()
     return names
 end
 
-local function selectedSet()
+function selectedSet()
     local set = {}
     for _, n in ipairs(CONFIG.WeaponNames) do set[n] = true end
     return set
 end
 
 local lastEquipSync = 0
-local skillLock = false -- true while Auto Skills is swapping weapons (pauses syncWeapons)
+skillLock = false -- true while Auto Skills is swapping weapons (pauses syncWeapons)
 local function syncWeapons()
     if skillLock then return end
     if #CONFIG.WeaponNames == 0 then return end
@@ -444,7 +431,7 @@ local function syncWeapons()
     end)
 end
 
-local skillWindowUntil = 0 -- while tick() < this, basic attacks pause so a skill can start
+skillWindowUntil = 0 -- while tick() < this, basic attacks pause so a skill can start
 
 local function tryAttack()
     local char = LP.Character
@@ -538,9 +525,9 @@ local function getFarmCFrame(mobPart)
     end
 end
 
-local lastBossSelection = ""
+lastBossSelection = ""
 local lastFarmTargetName = nil
-local lastBossName = nil
+lastBossName = nil
 
 local function getBossSelectionKey()
     local names = {}
@@ -577,11 +564,11 @@ local function pickRandomAliveBoss()
 end
 
 CONFIG.FishCtl = false -- Auto Fishing is idle-time only: true while it may move the character (no boss/mob target engaged)
-local holdCFrame = nil -- last farm position: kept while there is no target so the character does not fall
+holdCFrame = nil -- last farm position: kept while there is no target so the character does not fall
 
-local bossLocked = false -- true while a boss is the locked target (prevents ping-pong with the mob)
+bossLocked = false -- true while a boss is the locked target (prevents ping-pong with the mob)
 
-local function isAliveModel(m)
+function isAliveModel(m)
     local h = m and m.Parent and m:FindFirstChildOfClass("Humanoid")
     return h ~= nil and h.Health > 0
 end
@@ -901,7 +888,7 @@ local function autoFarmStepInner()
         tryAttack()
     end
 end
-local function autoFarmStep()
+function autoFarmStep()
     if VON.busy or SB.busy or GI.busy or WOU.busy or HL.busy or GYU.busy then return end
     autoFarmStepInner()
     if not (CONFIG.AutoFarm or CONFIG.AutoBoss or raidFarmActive or VON.enabled or SB.enabled or GI.enabled or WOU.enabled or HL.enabled or GYU.enabled or GR.enabled) then
@@ -919,6 +906,8 @@ local function autoFarmStep()
         root.AssemblyAngularVelocity = Vector3.zero
     end)
 end
+end
+do
 -- ================= AUTO SKILLS =================
 local VIM
 pcall(function() VIM = game:GetService("VirtualInputManager") end)
@@ -945,15 +934,17 @@ local function pressKey(keyCode)
 end
 
 -- Skills only fire while a hack feature (currently Auto Farm) is running
-local function isHackRunning()
+function isHackRunning()
     return (CONFIG.AutoFarm or CONFIG.AutoBoss or raidFarmActive or VON.enabled or SB.enabled or GI.enabled or WOU.enabled or HL.enabled or GYU.enabled or GR.enabled) and farmEngaged
 end
 
+end
+do
 -- ================= AUTO ROLL (Random Chance) =================
 -- Remote: ReplicatedStorage.System.RandomItem, FireServer(5) = Open x5
 local RandomItemRemote
 local rollCount, lastRoll = 0, 0
-local rollPara -- assigned in the UI section
+--  assigned in the UI section
 
 local function getRandomItemRemote()
     if RandomItemRemote and RandomItemRemote.Parent then return RandomItemRemote end
@@ -962,7 +953,7 @@ local function getRandomItemRemote()
     return RandomItemRemote
 end
 
-local function autoRollStep()
+function autoRollStep()
     if not CONFIG.AutoRoll then return end
     local now = tick()
     if now - lastRoll < ROLL_INTERVAL then return end
@@ -978,6 +969,8 @@ local function autoRollStep()
     end
 end
 
+end
+do
 -- ================= ISLAND ESP =================
 -- ReplicatedStorage.Modules.IslandInfo = { [islandName] = { Position = Vector3, Range = number } }
 -- (the game itself uses it to set the character's "Island" attribute)
@@ -988,11 +981,11 @@ pcall(function()
     if mod then IslandInfo = require(mod) end
 end)
 
-local islandESP = {}      -- name -> { part, label, pos }
-local islandFolder
+islandESP = {}      -- name -> { part, label, pos }
+
 local ISLAND_LABEL_HEIGHT = 40 -- studs above the island point so the label is easy to see
 
-local function getIslandPoints()
+function getIslandPoints()
     local list = {}
     if type(IslandInfo) == "table" then
         for name, info in pairs(IslandInfo) do
@@ -1022,14 +1015,14 @@ local function getIslandPoints()
     return list
 end
 
-local function clearIslandESP()
+function clearIslandESP()
     for _, d in pairs(islandESP) do
         pcall(function() d.part:Destroy() end)
     end
     islandESP = {}
 end
 
-local function buildIslandESP()
+function buildIslandESP()
     clearIslandESP()
     if not islandFolder or not islandFolder.Parent then
         islandFolder = Instance.new("Folder")
@@ -1070,19 +1063,21 @@ local function buildIslandESP()
     end
 end
 
+end
+do
 -- ================= ISLAND TELEPORT =================
-local selectedIsland
-local tpDropdown
-local lastIslandNames = {}
 
-local function getIslandNames()
+
+lastIslandNames = {}
+
+function getIslandNames()
     local names = {}
     for _, it in ipairs(getIslandPoints()) do table.insert(names, it.name) end
     table.sort(names)
     return names
 end
 
-local function teleportToIsland(name)
+function teleportToIsland(name)
     local root = getMyRoot()
     if not root or not name then return false end
     for _, it in ipairs(getIslandPoints()) do
@@ -1103,7 +1098,7 @@ end
 -- Island change used by the auto features. The old "hold position" (holdCFrame = last farm spot, kept so the
 -- character does not fall) pulled the character straight back to the previous island every frame while the
 -- new island's mobs were not loaded yet -> endless TP / snap-back loop. So the hold point moves with us.
-local function goToIsland(name)
+function goToIsland(name)
     if not teleportToIsland(name) then return false end
     currentTarget = nil
     local r = getMyRoot()
@@ -1111,10 +1106,12 @@ local function goToIsland(name)
     return true
 end
 
+end
+do
 -- ================= AUTO STORE =================
 -- MainGui.INVENTORY.BackpackFrame ("TO STORE"): each item Frame has a Button whose
 -- MouseButton1Click handler (Monitor script) moves the item into storage.
-local STORE = {
+STORE = {
     enabled  = false,
     interval = 1,    -- seconds between passes
     delay    = 0.15, -- seconds between items
@@ -1128,14 +1125,14 @@ local function getInventoryGui()
     return inv, inv and inv:FindFirstChild("BackpackFrame")
 end
 
-local function getInvRemote()
+function getInvRemote()
     local sys = ReplicatedStorage:FindFirstChild("System")
     local inv = sys and sys:FindFirstChild("Inv")
     return inv and inv:FindFirstChild("Inventory") -- RemoteFunction
 end
 
 -- RemoteFunction:InvokeServer can yield forever if the server never answers; that froze whole loops.
-local function invokeTimeout(remote, timeout, ...)
+function invokeTimeout(remote, timeout, ...)
     local args = table.pack(...)
     local done, ok, res = false, false, nil
     task.spawn(function()
@@ -1150,7 +1147,7 @@ end
 
 local lastStoreFail = {} -- item name -> time until we stop retrying it
 
-local function storeOnce()
+function storeOnce()
     local remote = getInvRemote()
     local bp = getBackpack()
     local items = ReplicatedStorage:FindFirstChild("Items")
@@ -1187,21 +1184,23 @@ local function storeOnce()
     return n
 end
 
-local alive = true -- must be declared BEFORE the loops below (otherwise they see a nil global and never run)
+alive = true -- must be declared BEFORE the loops below (otherwise they see a nil global and never run)
 
+end
+do
 -- ================= AUTO RANDOM STATS =================
-local STATS = {
+STATS = {
     Melee   = { label = "Melee",   statsNode = "StatsMelee",   rerollNode = "RerollMelee",   frame = "MELEEFRAME" },
     Health  = { label = "Health",  statsNode = "StatsHP",      rerollNode = "RerollHP",      frame = "HPFRAME" },
     Weapon  = { label = "Weapon",  statsNode = "StatsWeapon",  rerollNode = "RerollSword",   frame = "SWFRAME" },
     Special = { label = "Special", statsNode = "StatsSpecial", rerollNode = "RerollSpecial", frame = "DFFRAME" },
     Luck    = { label = "Luck",    statsNode = "StatsLucky",   rerollNode = "RerollLucky",   frame = "LKFRAME" },
 }
-local RANK_ORDER = { F = 1, E = 2, D = 3, C = 4, B = 5, A = 6, S = 7, SS = 8, SSS = 9 }
-local ARS = { enabled = false, lastMsg = nil, statusCb = nil }
+RANK_ORDER = { F = 1, E = 2, D = 3, C = 4, B = 5, A = 6, S = 7, SS = 8, SSS = 9 }
+ARS = { enabled = false, lastMsg = nil, statusCb = nil }
 local ARS_INTERVAL = 0.8 -- seconds between rerolls
 
-local function arsStatus(m)
+function arsStatus(m)
     if m == ARS.lastMsg then return end
     ARS.lastMsg = m
     if ARS.statusCb then pcall(ARS.statusCb, m) end
@@ -1250,7 +1249,7 @@ end
 local arsOpenedOnce = false
 local arsNoRankSince = nil
 
-local function arsKeyCount()
+function arsKeyCount()
     local total = 0
     local inv = LP:FindFirstChild("InvData")
     local v = inv and inv:FindFirstChild("Stats Key")
@@ -1367,8 +1366,10 @@ task.spawn(function()
     end
 end)
 
+end
+do
 -- ================= AUTO ALL RAID =================
-local CASTLE = {
+CASTLE = {
     enabled = false,
     autoReplay = true, -- press Replay on the result board while Castle Tickets remain
     lastReplay = 0,
@@ -1377,11 +1378,11 @@ local CASTLE = {
     MAIN_PLACE = 117676969731858,
     RAID_PLACE = 135193584835072,
 }
-local castlePara
+
 local lastCastleOpen = 0
 local lastStartTry, startAttempt = 0, 0
 
-local function castleStatus(msg)
+function castleStatus(msg)
     if castlePara then pcall(function() castlePara:SetContent(msg) end) end
 end
 
@@ -1457,7 +1458,7 @@ pcall(function()
     if mod then RaidBridge = require(mod).ReferenceBridge("Raid") end
 end)
 
-local function setRaidFarm(on)
+function setRaidFarm(on)
     if raidFarmActive == on then return end
     raidFarmActive = on
     currentTarget = nil
@@ -1558,12 +1559,14 @@ task.spawn(function()
     end
 end)
 
+end
+do
 -- ================= WEAPON CRAFT =================
 -- Weapons are sold by the NPCs inside Workspace.NPC.Seller (one child per weapon). Each one shows
 -- three labels: name, recipe ("50KG + 15 Shadow Essence + ...") and type. Clicking the NPC with
 -- the items in your inventory/storage crafts it instantly (no GUI), so Craft = go to the NPC and click.
-local CRAFT = { list = {}, byLabel = {}, selected = nil, lastKey = "" }
-local craftDropdown, craftPara
+CRAFT = { list = {}, byLabel = {}, selected = nil, lastKey = "" }
+
 
 local function normName(s)
     return (tostring(s):lower():gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", ""))
@@ -1642,13 +1645,13 @@ local function ownedCount(itemName)
     return total
 end
 
-local function dataValue(name)
+function dataValue(name)
     local d = LP:FindFirstChild("Data")
     local v = d and d:FindFirstChild(name)
     return (v and v:IsA("ValueBase") and tonumber(v.Value)) or 0
 end
 
-local function fmtNum(n)
+function fmtNum(n)
     if n >= 1e9 then return string.format("%.2fB", n / 1e9)
     elseif n >= 1e6 then return string.format("%.2fM", n / 1e6)
     elseif n >= 1e4 then return string.format("%.1fK", n / 1e3) end
@@ -1713,7 +1716,7 @@ local function scanSellers()
     return list
 end
 
-local function refreshCraftList()
+function refreshCraftList()
     local list = scanSellers()
     local labels = {}
     CRAFT.byLabel = {}
@@ -1731,7 +1734,7 @@ local function refreshCraftList()
     end
 end
 
-local function updateCraftPara()
+function updateCraftPara()
     if not craftPara then return end
     local w = CRAFT.selected and CRAFT.byLabel[CRAFT.selected]
     if not w then
@@ -1748,7 +1751,7 @@ local function updateCraftPara()
     end)
 end
 
-local function craftSelected()
+function craftSelected()
     local w = CRAFT.selected and CRAFT.byLabel[CRAFT.selected]
     if not w then return false, "Pick a weapon first." end
     if not (w.cd and w.cd.Parent) then return false, "That seller NPC is not loaded here." end
@@ -1767,14 +1770,16 @@ local function craftSelected()
     return true, "Clicked " .. w.name .. " seller."
 end
 
+end
+do
 -- ================= BUILD UI (MarvenRiz) =================
 alive = true
-local conns = {}
-local skillDbg -- Auto Skills status paragraph
-local islandPara -- nearest islands paragraph
-local MySaveManager = Library.SaveManager
+conns = {}
+--  Auto Skills status paragraph
+--  nearest islands paragraph
+MySaveManager = Library.SaveManager
 
-local Window = Library:CreateWindow({
+Window = Library:CreateWindow({
     Title = "MarvenRiz Hub",
     Subtitle = "Map : Jood Piece",
     Size = UDim2.fromOffset(500, 370),
@@ -1808,15 +1813,15 @@ do
     if sg then table.insert(conns, sg.Destroying:Connect(unload)) end
 end
 
-local IN_RAID_MAP = game.PlaceId == CASTLE.RAID_PLACE -- raid map: only Auto Castle Raid, Setting, Config
-local tabMain    = Window:CreateTab("Main", true, false)
-local tabSetting = Window:CreateTab("Setting", false, false)
-local tabOther   = Window:CreateTab("Other", false, false)
-local tabCfg     = Window:CreateTab("Config", false, false)
+IN_RAID_MAP = game.PlaceId == CASTLE.RAID_PLACE -- raid map: only Auto Castle Raid, Setting, Config
+tabMain    = Window:CreateTab("Main", true, false)
+tabSetting = Window:CreateTab("Setting", false, false)
+tabOther   = Window:CreateTab("Other", false, false)
+tabCfg     = Window:CreateTab("Config", false, false)
 
 -- ---------- UI helpers: only ONE of the three Auto Boss features may be on ----------
-local BOSSAUTO = {} -- key -> { title, tog (UI toggle), isOn(), off() }
-local function setTog(t, v)
+BOSSAUTO = {} -- key -> { title, tog (UI toggle), isOn(), off() }
+function setTog(t, v)
     if t == nil then return end
     pcall(function() t.Set(v) end) -- library elements expose Set as a plain function (same as the dropdown)
 end
@@ -1841,7 +1846,7 @@ function CONFIG.bossGuard(key, v)
     return false
 end
 -- while one Auto Boss is ON, the other toggles are locked (can not be switched ON)
-local function bossRefreshLocks()
+function bossRefreshLocks()
     for key, m in pairs(BOSSAUTO) do
         local lock = false
         for k2, m2 in pairs(BOSSAUTO) do
@@ -1851,11 +1856,13 @@ local function bossRefreshLocks()
     end
 end
 
+end
+do
 -- ===================== MAIN =====================
 -- Page: Farm (Auto Farm + mob selection)
-local targetPara, mobPara, mobDropdown, weaponDropdown
-local labelToMob = {}
-local refreshingDropdown = false
+
+labelToMob = {}
+refreshingDropdown = false
 
 local function updateTargetLabel()
     targetPara:SetTitle("Target: " .. (CONFIG.TargetMobName or "(none)"))
@@ -2080,6 +2087,8 @@ if IN_RAID_MAP then
     castlePara = s2:Paragraph({Title = "Auto ALL Raid", Content = "OFF"})
 end
 
+end
+do
 -- ===================== SETTING =====================
 -- Single page with every setting: ESP, Skills, Farm
 do
@@ -2182,6 +2191,8 @@ do
     end})
 end
 
+end
+do
 -- ===================== OTHER =====================
 do
     local page = tabOther:CreatePage("Island & Store")
@@ -2498,6 +2509,8 @@ if not IN_RAID_MAP then
     end)
 end
 
+end
+do
 -- ===================== CONFIG =====================
 if MySaveManager then
     pcall(function()
@@ -2510,6 +2523,8 @@ if MySaveManager then
     end)
 end
 
+end
+do
 -- ================= MOB LIST SCANNER =================
 local lastDropdownList = {}
 task.spawn(function()
@@ -2580,6 +2595,8 @@ task.spawn(function()
     end
 end)
 
+end
+do
 -- ================= ISLAND ESP UPDATE =================
 task.spawn(function()
     while alive and task.wait(0.25) do
@@ -2612,6 +2629,8 @@ task.spawn(function()
     end
 end)
 
+end
+do
 -- ================= WEAPON CRAFT REFRESH =================
 task.spawn(function()
     while alive and task.wait(2) do
@@ -2622,6 +2641,8 @@ task.spawn(function()
     end
 end)
 
+end
+do
 -- ================= AUTO VON JOESTAR =================
 -- State machine: idle -> (take 1 Von Soul, stand at NPC, click ONCE) -> pending -> fighting -> idle
 -- Never re-summons while the boss is alive or a summon is pending; failed summons retry max 3 times.
@@ -2631,7 +2652,7 @@ local function vonSoulTool()
     local bp, ch = getBackpack(), LP.Character
     return (bp and bp:FindFirstChild("Von Soul")) or (ch and ch:FindFirstChild("Von Soul"))
 end
-local function soulAmount(t) return t and (tonumber(t:GetAttribute("Amount")) or 1) or 0 end
+function soulAmount(t) return t and (tonumber(t:GetAttribute("Amount")) or 1) or 0 end
 
 local function ensureVonSoul()
     if vonSoulTool() then return true end
@@ -2833,6 +2854,8 @@ task.spawn(function()
     end
 end)
 
+end
+do
 -- ================= AUTO BOSS SUMMON (NPC "SummonBoss") =================
 -- idle -> System.Summon:FireServer(boss, SB_SUMMON_FLAG) (one packet, no GUI, no TP, no click)
 --      -> pending -> fighting -> idle. Nothing is taken out of storage.
@@ -2860,7 +2883,7 @@ local SB_REQ = {
     ["Jotaro"] = { item = "Time Orb", amount = 3, island = "Event Island", mob = "DIO Guard" },
 }
 
-local function itemCount(name)
+function itemCount(name)
     local n = 0
     local holders = { getBackpack(), LP.Character }
     for _, h in ipairs(holders) do
@@ -3031,6 +3054,8 @@ task.spawn(function()
 end)
 
 do
+end
+do
 -- ================= AUTO BOSS GIORNO (own toggle; NPC "GERSummon"/Polnareff; remote System.Summon1) =================
 -- idle -> System.Summon:FireServer(boss, GI_SUMMON_FLAG) (one packet, no GUI, no TP, no click)
 --      -> pending -> fighting -> idle. Nothing is taken out of storage.
@@ -3058,7 +3083,7 @@ local GI_REQ = {
     ["Giorno"] = { item = "Golden Orb", amount = 1, island = "Colosseum Island", mob = "Passione Member" },
 }
 
-local function itemCount(name)
+function itemCount(name)
     local n = 0
     local holders = { getBackpack(), LP.Character }
     for _, h in ipairs(holders) do
@@ -3232,6 +3257,8 @@ end)
 
 end
 
+end
+do
 -- ================= AUTO BOSS WoU (own toggle; direct summon packet, no NPC/GUI) =================
 -- idle -> materials missing? farm them on their island -> ONE summon packet -> verify what the server consumed
 --      -> pending -> fighting -> idle. Never fires while a boss is alive or pending, never re-fires once the
@@ -3417,6 +3444,8 @@ task.spawn(function()
 end)
 end
 
+end
+do
 -- ================= AUTO BOSS HOMELANDER (own toggle; direct summon packet, no NPC/GUI) =================
 -- idle -> materials missing? farm them on their island -> ONE summon packet -> verify what the server consumed
 --      -> pending -> fighting -> idle. Never fires while a boss is alive or pending, never re-fires once the
@@ -3603,6 +3632,8 @@ task.spawn(function()
 end)
 end
 
+end
+do
 -- ================= AUTO BOSS GYUTARO (own toggle; direct summon packet, no NPC/GUI) =================
 -- idle -> materials missing? farm them on their island -> ONE summon packet -> verify what the server consumed
 --      -> pending -> fighting -> idle. Never fires while a boss is alive or pending, never re-fires once the
@@ -3788,6 +3819,8 @@ task.spawn(function()
 end)
 end
 
+end
+do
 -- ================= AUTO GRIMOIRES =================
 -- Crafting = System.Grimoire:FireServer("<Name> Grimoire"). Missing materials are farmed on their island
 -- (Black Orb / Holy Fragment have no auto farm: the loop stops there). A grimoire that is already crafted
@@ -3921,6 +3954,8 @@ do
     end)
 end
 
+end
+do
 -- ================= AUTO STORE LOOP =================
 task.spawn(function()
     while alive do
@@ -3929,6 +3964,8 @@ task.spawn(function()
     end
 end)
 
+end
+do
 -- ================= ISLAND TELEPORT LIST REFRESH =================
 task.spawn(function()
     while alive and task.wait(3) do
@@ -3947,6 +3984,8 @@ task.spawn(function()
     end
 end)
 
+end
+do
 -- ================= WEAPON LIST REFRESH =================
 local lastWeaponList = {}
 task.spawn(function()
@@ -3976,6 +4015,8 @@ task.spawn(function()
     end
 end)
 
+end
+do
 -- ================= AUTO SKILLS (all selected weapons) =================
 -- What the scan logs + decompiled client code showed:
 --  * The game's own key handler (GUIHandle) only works for the LAST tool added to the
@@ -4424,6 +4465,8 @@ if not IN_RAID_MAP then
 end
 end)()
 
+end
+do
 -- ================= ANTI AFK =================
 -- Roblox kicks after 20 min without input (LocalPlayer.Idled): disable the default handlers, then fake input.
 do
@@ -4443,6 +4486,8 @@ do
     end))
 end
 
+end
+do
 -- ================= MAIN LOOPS =================
 table.insert(conns, RunService.RenderStepped:Connect(function()
     scanAndApply()
@@ -4453,3 +4498,4 @@ end))
 table.insert(conns, RunService.Heartbeat:Connect(function()
     autoRollStep()
 end))
+end
