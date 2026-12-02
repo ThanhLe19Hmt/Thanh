@@ -1887,7 +1887,7 @@ if not IN_RAID_MAP then
     end }
     vonPara = s3:Paragraph({Title = "VON JOESTAR status", Content = "OFF"})
     VON.setStatus = function(m) VON.status = m; pcall(function() vonPara:SetContent(m) end) end
-    local s4 = page:CreateSection("👹 Boss Summon (NPC)", "Right")
+    local s4 = page:CreateSection("👹 Boss Summon (NPC)", "Left")
     local sbPara
     s4:Dropdown({Title = "Summon boss", Options = {"Flashy Flash", "Sukuna", "Aizen", "Kokushibo", "Sung Jinwoo", "Okarun", "Modulo Yuji", "Jotaro"}, Multi = false, Value = "Jotaro", Callback = function(v)
         local name = type(v) == "table" and v[1] or v
@@ -1964,7 +1964,7 @@ if not IN_RAID_MAP then
     end }
     hlPara = s7:Paragraph({Title = "Homelander status", Content = "OFF"})
     HL.setStatus = function(m) pcall(function() hlPara:SetContent(m) end) end
-    local s8 = page:CreateSection("👺 Auto Boss Gyutaro", "Right")
+    local s8 = page:CreateSection("👺 Auto Boss Gyutaro", "Left")
     local gyuPara
     local gyuTog = s8:Toggle({Title = "Auto Boss Gyutaro", Id = "GYU_ENABLED", Value = false, Callback = function(v)
         if CONFIG.bossGuard("GYU", v) then return end
