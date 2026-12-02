@@ -22,7 +22,61 @@ local LP     = Players.LocalPlayer
 local Camera = Workspace.CurrentCamera
 
 -- =================== LOAD MARVENRIZ UI LIB ===================
-local Library = loadstring(game:HttpGet("https://raw.githubusercontent.com/ThanhLe19Hmt/Thanh/refs/heads/main/MarvenRizLib.lua"))()
+-- ===== Executor compatibility shims (Delta mobile / weak executors) =====
+do
+    local env = (getgenv and getgenv()) or _G
+    local function def(name, fn)
+        if rawget(env, name) == nil and _G[name] == nil then pcall(function() env[name] = fn end) end
+    end
+    def("cloneref", function(o) return o end)
+    def("gethui", function() return game:GetService("CoreGui") end)
+    def("getgenv", function() return _G end)
+    def("protect_gui", function() end)
+    def("newcclosure", function(f) return f end)
+    def("checkcaller", function() return true end)
+    def("hookfunction", function(f) return f end)
+    def("getconnections", function() return {} end)
+    def("setclipboard", function() end)
+    def("isfile", function() return false end)
+    def("isfolder", function() return false end)
+    def("makefolder", function() end)
+    def("writefile", function() end)
+    def("readfile", function() return "" end)
+    def("delfile", function() end)
+    def("listfiles", function() return {} end)
+    def("setfpscap", function() end)
+    def("keyrelease", function() end)
+    if not rawget(env, "request") and not _G.request then
+        pcall(function() env.request = http_request or (syn and syn.request) or (http and http.request) or (fluxus and fluxus.request) end)
+    end
+end
+
+local LIB_URL = "https://raw.githubusercontent.com/ThanhLe19Hmt/Thanh/refs/heads/main/MarvenRizLib.lua"
+local function fetchLib()
+    local body
+    for _ = 1, 3 do
+        local ok, res = pcall(function() return game:HttpGet(LIB_URL, true) end)
+        if ok and type(res) == "string" and #res > 100 then body = res break end
+        if not ok then
+            local ok2, res2 = pcall(function()
+                local r = (request or http_request or (syn and syn.request))
+                return r and r({Url = LIB_URL, Method = "GET"}).Body
+            end)
+            if ok2 and type(res2) == "string" and #res2 > 100 then body = res2 break end
+        end
+        task.wait(1)
+    end
+    assert(body, "MarvenRizLib: download failed (check internet / Delta HttpGet)")
+    local fn, err = loadstring(body)
+    assert(fn, "MarvenRizLib: compile error: " .. tostring(err))
+    return fn()
+end
+local okLib, Library = pcall(fetchLib)
+if not okLib then
+    warn("[MarvenRiz] UI lib failed: " .. tostring(Library))
+    pcall(function() game:GetService("StarterGui"):SetCore("SendNotification", {Title="MarvenRiz", Text="UI lib error: "..tostring(Library):sub(1,120), Duration=10}) end)
+    return
+end
 
 -- ================= CONFIG =================
 local CONFIG = {
