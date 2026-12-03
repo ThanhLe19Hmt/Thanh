@@ -3,9 +3,9 @@
 -- ============================================
 
 -- ⚠️ KHAI BÁO PLACE ID
-local PLACEID_SEA1 = 119091355492870
-local PLACEID_SEA2 = 132854526011923
-local PLACEID_MOON = 82878101790702
+local PLACEID_RockFruit_SEA1 = 119091355492870
+local PLACEID_RockFruit_SEA2 = 132854526011923
+local PLACEID_RockFruit_MOON = 82878101790702
 
 local PLACEID_SYI_1 = 77900175935766
 local PLACEID_SYI_2 = 109001332046330
@@ -13,8 +13,7 @@ local PLACEID_SYI_2 = 109001332046330
 local PLACEID_JOODPIECE = 117676969731858
 
 -- ⚠️ KHAI BÁO URL
-local URL_SEA1 = "https://raw.githubusercontent.com/ThanhLe19Hmt/Thanh/refs/heads/main/MaverSEA1ROCKFRULT.lua"
-local URL_SEA2 = "https://raw.githubusercontent.com/ThanhLe19Hmt/Thanh/refs/heads/main/MaverSEA2ROCKFRULT.lua"
+local URL_RockFruitSea1and2andMoon = "https://raw.githubusercontent.com/ThanhLe19Hmt/Thanh/refs/heads/main/ScriptALL/Rock%20Fruit.lua"
 local URL_SYI  = "https://raw.githubusercontent.com/ThanhLe19Hmt/Thanh/refs/heads/main/ScriptALL/Survive%20Your%20Ideas.lua"
 local URL_JOODPIECE  = "https://raw.githubusercontent.com/ThanhLe19Hmt/Thanh/refs/heads/main/ScriptALL/Jood%20Piece.lua"
 
@@ -51,14 +50,14 @@ local function LoadScript(url, mapName)
 end
 
 -- Kiểm tra Place ID và tải script tương ứng
-if placeId == PLACEID_SEA1 then
-    LoadScript(URL_SEA1, "Sea 1")
+if placeId == PLACEID_RockFruit_SEA1 then
+    LoadScript(URL_RockFruitSea1and2andMoon, "Sea 1")
     
-elseif placeId == PLACEID_SEA2 then
-    LoadScript(URL_SEA2, "Sea 2")
+elseif placeId == PLACEID_RockFruit_SEA2 then
+    LoadScript(URL_RockFruitSea1and2andMoon, "Sea 2")
     
-elseif placeId == PLACEID_MOON then
-    LoadScript(URL_SEA1, "Moon")
+elseif placeId == PLACEID_RockFruit_MOON then
+    LoadScript(URL_RockFruitSea1and2andMoon, "Moon")
     
 elseif placeId == PLACEID_SYI_1 or placeId == PLACEID_SYI_2 then
     LoadScript(URL_SYI, "Survive Your Ideas")
