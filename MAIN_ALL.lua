@@ -12,10 +12,14 @@ local PLACEID_SYI_2 = 109001332046330
 
 local PLACEID_JOODPIECE = 117676969731858
 
+local PLACEID_ARISE_MAIN = 87039211657390      -- Arise Crossover (map chính)
+local PLACEID_ARISE_DUNGEON = 128336380114944  -- Arise Dungeon (Dark Dungeon)
+
 -- ⚠️ KHAI BÁO URL
 local URL_RockFruitSea1and2andMoon = "https://raw.githubusercontent.com/ThanhLe19Hmt/Thanh/refs/heads/main/ScriptALL/Rock%20Fruit.lua"
 local URL_SYI  = "https://raw.githubusercontent.com/ThanhLe19Hmt/Thanh/refs/heads/main/ScriptALL/Survive%20Your%20Ideas.lua"
 local URL_JOODPIECE  = "https://raw.githubusercontent.com/ThanhLe19Hmt/Thanh/refs/heads/main/ScriptALL/Jood%20Piece.lua"
+local URL_ARISE  = "https://raw.githubusercontent.com/ThanhLe19Hmt/Thanh/refs/heads/main/ScriptALL/Arise%20Crossover.lua"
 
 local placeId = game.PlaceId
 
@@ -64,6 +68,12 @@ elseif placeId == PLACEID_SYI_1 or placeId == PLACEID_SYI_2 then
 	
 elseif placeId == PLACEID_JOODPIECE then
     LoadScript(URL_JOODPIECE, "Jood Piece")
+
+elseif placeId == PLACEID_ARISE_MAIN then
+    LoadScript(URL_ARISE, "Arise Crossover")
+
+elseif placeId == PLACEID_ARISE_DUNGEON then
+    LoadScript(URL_ARISE, "Arise Crossover (Dark Dungeon)")
     
 else
     print("[LOADER] Game này không nằm trong danh sách hỗ trợ. (Place ID: " .. placeId .. ")")
