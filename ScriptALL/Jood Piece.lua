@@ -1904,11 +1904,11 @@ if not IN_RAID_MAP then
     local s1 = page:CreateSection("👑 Boss Selection", "Left")
     local s2 = page:CreateSection("📊 Status", "Right")
 
-    s1:Dropdown({Title = "Select bosses", Options = {"Speed", "Doraemon", "Rune User1", "Rune User2", "Rune User3", "Key Man", "Beast Warriors", "Cloud Pirate", "Akaza", "Itachi", "Clover Man", "Vergil", "Spaceship"}, Multi = true, Value = {}, Callback = function(selected)
+    s1:Dropdown({Title = "Select bosses", Options = {"Speed", "Doraemon", "Godzilla", "Rune User1", "Rune User2", "Rune User3", "Key Man", "Beast Warriors", "Cloud Pirate", "Akaza", "Itachi", "Clover Man", "Vergil", "Spaceship"}, Multi = true, Value = {}, Callback = function(selected)
         if type(selected) ~= "table" then return end
         local copy = {}
         for _, name in ipairs(selected) do
-            if name == "Speed" or name == "Doraemon" or name == "Rune User1" or name == "Rune User2" or name == "Rune User3" or name == "Key Man" or name == "Beast Warriors" or name == "Cloud Pirate" or name == "Akaza" or name == "Itachi" or name == "Clover Man" or name == "Vergil" or name == "Spaceship" then table.insert(copy, name) end
+            if name == "Speed" or name == "Doraemon" or name == "Godzilla" or name == "Rune User1" or name == "Rune User2" or name == "Rune User3" or name == "Key Man" or name == "Beast Warriors" or name == "Cloud Pirate" or name == "Akaza" or name == "Itachi" or name == "Clover Man" or name == "Vergil" or name == "Spaceship" then table.insert(copy, name) end
         end
         CONFIG.BossNames = copy
         currentTarget = nil
