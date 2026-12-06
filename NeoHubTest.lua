@@ -87,15 +87,60 @@ function NeoHub:CreateWindow(cfg)
 	local dir = "NeoHub"
 	local fname = tostring(cfg.ConfigName or cfg.Map or "Default"):gsub("[^%w_%-]", "_")
 	local path = dir .. "/" .. fname .. ".json"
-	local data = {}
-	if hasFS then
+	local pdir = dir .. "/" .. fname
+	local canDel = type(delfile) == "function"
+	local canList = type(listfiles) == "function"
+
+	local function readJson(p)
+		if not hasFS then return nil end
+		local res
 		pcall(function()
-			if isfile(path) then
-				local d = HttpService:JSONDecode(readfile(path))
-				if type(d) == "table" then data = d end
+			if isfile(p) then
+				local d = HttpService:JSONDecode(readfile(p))
+				if type(d) == "table" then res = d end
 			end
 		end)
+		return res
 	end
+	local function writeJson(p, tbl)
+		if not hasFS then return false end
+		return (pcall(function()
+			if not isfolder(dir) then makefolder(dir) end
+			if not isfolder(pdir) then makefolder(pdir) end
+			writefile(p, HttpService:JSONEncode(tbl))
+		end))
+	end
+	local function cleanName(s)
+		s = tostring(s or "")
+		s = s:gsub('[%c/\\:%*%?"<>|]', "_")
+		s = s:gsub("^[%s_]+", "")
+		s = s:gsub("%s+$", "")
+		s = s:sub(1, 32)
+		if s == "" then return nil end
+		return s
+	end
+	local meta = readJson(pdir .. "/_meta.json") or {}
+	local function writeMeta() writeJson(pdir .. "/_meta.json", meta) end
+	local function listProfiles()
+		local out = {}
+		if not (hasFS and canList) then return out end
+		pcall(function()
+			if not isfolder(pdir) then return end
+			for _, p in ipairs(listfiles(pdir)) do
+				local n = tostring(p):match("([^/\\]+)%.json$")
+				if n and n:sub(1, 1) ~= "_" then out[#out + 1] = n end
+			end
+		end)
+		table.sort(out)
+		return out
+	end
+
+	local data = readJson(path) or {}
+	if meta.autoload and type(meta.selected) == "string" then
+		local d = readJson(pdir .. "/" .. meta.selected .. ".json")
+		if d then data = d end -- Auto Load file đã chọn
+	end
+	local reg = {} -- flag -> component (để tải cấu hình ngay lập tức)
 
 	local manual = Color3.fromRGB(
 		math.clamp(tonumber(data.__r) or 0, 0, 255),
@@ -105,15 +150,19 @@ function NeoHub:CreateWindow(cfg)
 	local autoColor = data.__auto == true
 	local alpha = math.clamp((tonumber(data.__trans) or 0) / 100, 0, 1)
 
-	local function writeCfg()
-		if not hasFS then return end
+	local function snapshot()
+		for flag, comp in pairs(reg) do
+			local v = comp:Get()
+			if v ~= nil then data[flag] = v end
+		end
 		data.__r = math.floor(manual.R * 255 + 0.5)
 		data.__g = math.floor(manual.G * 255 + 0.5)
 		data.__b = math.floor(manual.B * 255 + 0.5)
-		pcall(function()
-			if not isfolder(dir) then makefolder(dir) end
-			writefile(path, HttpService:JSONEncode(data))
-		end)
+	end
+	local function writeCfg()
+		if not hasFS then return end
+		snapshot()
+		writeJson(path, data)
 	end
 	local pending = false
 	local function queueSave()
@@ -370,6 +419,54 @@ function NeoHub:CreateWindow(cfg)
 	end
 
 	function Window:Save() writeCfg() end
+	function Window:GetProfiles() return listProfiles() end
+
+	function Window:SaveProfile(n)
+		n = cleanName(n)
+		if not n or not hasFS then return nil end
+		snapshot()
+		if not writeJson(pdir .. "/" .. n .. ".json", data) then return nil end
+		meta.selected = n
+		writeMeta()
+		return n
+	end
+
+	function Window:LoadProfile(n)
+		local d = n and readJson(pdir .. "/" .. n .. ".json")
+		if not d then return false end
+		for k in pairs(data) do data[k] = nil end
+		for k, v in pairs(d) do data[k] = v end
+		if colorTween then colorTween:Cancel() end
+		manual = Color3.fromRGB(
+			math.clamp(tonumber(d.__r) or 0, 0, 255),
+			math.clamp(tonumber(d.__g) or 140, 0, 255),
+			math.clamp(tonumber(d.__b) or 255, 0, 255)
+		)
+		autoColor = d.__auto == true
+		accentVal.Value = manual
+		alpha = math.clamp((tonumber(d.__trans) or 0) / 100, 0, 1)
+		applyAlpha()
+		curW = math.clamp(tonumber(d.__w) or defW, minW, maxW)
+		curH = math.clamp(tonumber(d.__h) or defH, minH, maxH)
+		tw(main, MED, { Size = UDim2.fromOffset(curW, curH) })
+		for flag, comp in pairs(reg) do
+			local v = data[flag]
+			if v ~= nil then
+				if flag:sub(1, 2) == "__" then comp:Set(v, true) else comp:Set(v) end
+			end
+		end
+		meta.selected = n
+		writeMeta()
+		queueSave()
+		return true
+	end
+
+	function Window:DeleteProfile(n)
+		if not (n and canDel and hasFS) then return false end
+		local done = pcall(delfile, pdir .. "/" .. n .. ".json")
+		if done and meta.selected == n then meta.selected = nil; writeMeta() end
+		return done
+	end
 
 	--// TABS
 	local tabs, current = {}, nil
@@ -455,7 +552,8 @@ function NeoHub:CreateWindow(cfg)
 
 		function Tab:AddToggle(o)
 			local flag = flagOf(o)
-			local state = data[flag]
+			local state
+			if not o.NoSave then state = data[flag] end
 			if state == nil then state = o.Default or false end
 			state = state == true
 			local f = item(38)
@@ -471,22 +569,23 @@ function NeoHub:CreateWindow(cfg)
 				tw(track, FAST, { BackgroundColor3 = v and T.Accent or T.Track })
 				tw(knob, FAST, { Position = v and UDim2.fromOffset(21, 3) or UDim2.fromOffset(3, 3) })
 				if not silent then
-					data[flag] = v
-					queueSave()
+					if not o.NoSave then data[flag] = v; queueSave() end
 					if o.Callback then task.spawn(o.Callback, v) end
 				end
 			end
 			themed(function(a) if state then track.BackgroundColor3 = a end end)
 			bind(hit.MouseButton1Click, function() set(not state) end)
 			set(state, true)
-			if o.Callback then task.spawn(o.Callback, state) end
-			return { Set = function(_, v, silent) set(v, silent) end, Get = function() return state end }
+			if o.Callback and not o.NoSave then task.spawn(o.Callback, state) end
+			local comp = { Set = function(_, v, silent) set(v, silent) end, Get = function() return state end }
+			if not o.NoSave then reg[flag] = comp end
+			return comp
 		end
 
 		function Tab:AddSlider(o)
 			local flag = flagOf(o)
 			local min, max, inc = o.Min or 0, o.Max or 100, o.Increment or 1
-			local val = tonumber(data[flag])
+			local val = (not o.NoSave) and tonumber(data[flag]) or nil
 			if val == nil then val = o.Default or min end
 			val = math.clamp(val, min, max)
 			local f = item(54)
@@ -507,8 +606,7 @@ function NeoHub:CreateWindow(cfg)
 				vl.Text = tostring(v)
 				tw(fill, DRAG, { Size = UDim2.fromScale((v - min) / (max - min), 1) })
 				if not silent then
-					data[flag] = v
-					queueSave()
+					if not o.NoSave then data[flag] = v; queueSave() end
 					if o.Callback then task.spawn(o.Callback, v) end
 				end
 			end
@@ -518,20 +616,24 @@ function NeoHub:CreateWindow(cfg)
 			bind(UIS.InputChanged, function(i) if dragging and isMove(i) then fromX(i.Position.X) end end)
 			bind(UIS.InputEnded, function(i) if isPress(i) then dragging = false end end)
 			set(val, true)
-			if o.Callback then task.spawn(o.Callback, val) end
-			return { Set = function(_, v, silent) set(v, silent) end, Get = function() return val end }
+			if o.Callback and not o.NoSave then task.spawn(o.Callback, val) end
+			local comp = { Set = function(_, v, silent) set(v, silent) end, Get = function() return val end }
+			if not o.NoSave then reg[flag] = comp end
+			return comp
 		end
 
 		function Tab:AddDropdown(o)
 			local flag = flagOf(o)
 			local opts = o.Options or {}
-			local sel = data[flag]
-			if sel == nil or not table.find(opts, sel) then sel = o.Default end
+			local sel
+			if not o.NoSave then sel = data[flag] end
+			if sel == nil then sel = o.Default end
+			if sel ~= nil and not table.find(opts, sel) then sel = nil end
 			local isOpen = false
 			local f = item(38)
 			f.ClipsDescendants = true
 			label(f, o.Name or "Dropdown", 130)
-			local selLbl = make("TextLabel", { Text = tostring(sel or "..."), TextXAlignment = Enum.TextXAlignment.Right, Position = UDim2.new(1, -128, 0, 0), Size = UDim2.fromOffset(100, 38), Parent = f })
+			local selLbl = make("TextLabel", { Text = tostring(sel or "..."), TextXAlignment = Enum.TextXAlignment.Right, TextTruncate = Enum.TextTruncate.AtEnd, Position = UDim2.new(1, -168, 0, 0), Size = UDim2.fromOffset(140, 38), Parent = f })
 			tint(selLbl, "TextColor3")
 			local arrow = make("TextLabel", { Text = "▾", TextSize = 14, TextColor3 = T.Sub, Position = UDim2.new(1, -26, 0, 0), Size = UDim2.fromOffset(18, 38), Parent = f })
 			local hit = make("TextButton", { Size = UDim2.new(1, 0, 0, 38), BackgroundTransparency = 1, Parent = f })
@@ -545,42 +647,76 @@ function NeoHub:CreateWindow(cfg)
 				for n, b in pairs(btns) do b.TextColor3 = (n == sel) and T.Accent or T.Text end
 			end
 			themed(function() refresh() end)
-			for _, n in ipairs(opts) do
-				local b = make("TextButton", { Text = tostring(n), BackgroundColor3 = T.Hover, BackgroundTransparency = 0.4, Size = UDim2.new(1, 0, 0, 26), Parent = list })
-				corner(b, 6)
-				btns[n] = b
-				bind(b.MouseEnter, function() tw(b, FAST, { BackgroundTransparency = 0 }) end)
-				bind(b.MouseLeave, function() tw(b, FAST, { BackgroundTransparency = 0.4 }) end)
-				bind(b.MouseButton1Click, function()
-					sel = n
-					refresh()
-					isOpen = false
-					tw(f, MED, { Size = UDim2.new(1, 0, 0, 38) })
-					tw(arrow, MED, { Rotation = 0 })
-					data[flag] = n
-					queueSave()
-					if o.Callback then task.spawn(o.Callback, n) end
-				end)
+			local function openH() return isOpen and (38 + #opts * 30 + 6) or 38 end
+			local function build()
+				for _, b in pairs(btns) do b:Destroy() end
+				btns = {}
+				for _, n in ipairs(opts) do
+					local b = make("TextButton", { Text = tostring(n), BackgroundColor3 = T.Hover, BackgroundTransparency = 0.4, Size = UDim2.new(1, 0, 0, 26), Parent = list })
+					corner(b, 6)
+					btns[n] = b
+					bind(b.MouseEnter, function() tw(b, FAST, { BackgroundTransparency = 0 }) end)
+					bind(b.MouseLeave, function() tw(b, FAST, { BackgroundTransparency = 0.4 }) end)
+					bind(b.MouseButton1Click, function()
+						sel = n
+						refresh()
+						isOpen = false
+						tw(f, MED, { Size = UDim2.new(1, 0, 0, 38) })
+						tw(arrow, MED, { Rotation = 0 })
+						if not o.NoSave then data[flag] = n; queueSave() end
+						if o.Callback then task.spawn(o.Callback, n) end
+					end)
+				end
+				refresh()
 			end
 			bind(hit.MouseButton1Click, function()
 				isOpen = not isOpen
-				tw(f, MED, { Size = UDim2.new(1, 0, 0, isOpen and (38 + #opts * 30 + 6) or 38) })
+				tw(f, MED, { Size = UDim2.new(1, 0, 0, openH()) })
 				tw(arrow, MED, { Rotation = isOpen and 180 or 0 })
 			end)
-			refresh()
-			if sel ~= nil and o.Callback then task.spawn(o.Callback, sel) end
-			return {
+			build()
+			if sel ~= nil and o.Callback and not o.NoSave then task.spawn(o.Callback, sel) end
+			local comp = {
 				Set = function(_, v, silent)
 					sel = v
 					refresh()
 					if not silent then
-						data[flag] = v
-						queueSave()
+						if not o.NoSave then data[flag] = v; queueSave() end
 						if o.Callback then task.spawn(o.Callback, v) end
 					end
 				end,
 				Get = function() return sel end,
+				Refresh = function(_, newOpts, newSel)
+					opts = newOpts or {}
+					if newSel == nil and sel ~= nil and table.find(opts, sel) then newSel = sel end
+					sel = newSel
+					build()
+					if isOpen then tw(f, MED, { Size = UDim2.new(1, 0, 0, openH()) }) end
+				end,
 			}
+			if not o.NoSave then reg[flag] = comp end
+			return comp
+		end
+
+		function Tab:AddTextbox(o)
+			local f = item(38)
+			label(f, o.Name or "Textbox", 180)
+			local box = make("TextBox", {
+				Text = o.Default or "", PlaceholderText = o.Placeholder or "...", PlaceholderColor3 = T.Sub,
+				ClearTextOnFocus = false, TextColor3 = T.Text, Font = Enum.Font.GothamMedium, TextSize = 12,
+				TextXAlignment = Enum.TextXAlignment.Left, BackgroundColor3 = T.Hover,
+				Size = UDim2.fromOffset(160, 26), Position = UDim2.new(1, -172, 0.5, -13), Parent = f,
+			})
+			corner(box, 6)
+			make("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8), Parent = box })
+			local st = stroke(box, T.Accent, 1, 1)
+			tint(st, "Color")
+			bind(box.Focused, function() tw(st, FAST, { Transparency = 0.2 }) end)
+			bind(box.FocusLost, function(enter)
+				tw(st, FAST, { Transparency = 1 })
+				if o.Callback then task.spawn(o.Callback, box.Text, enter) end
+			end)
+			return { Get = function() return box.Text end, Set = function(_, v) box.Text = tostring(v or "") end }
 		end
 
 		function Tab:AddPalette(o)
@@ -604,7 +740,7 @@ function NeoHub:CreateWindow(cfg)
 		return Tab
 	end
 
-	--// TAB CÀI ĐẶT SẴN (màu, độ trong suốt, kích thước, cấu hình)
+	--// TAB CÀI ĐẶT SẴN (màu, độ trong suốt, kích thước, cấu hình theo tên)
 	function Window:CreateSettingsTab(name)
 		local tab = Window:CreateTab(name or "Settings")
 		local sr, sg, sb
@@ -635,7 +771,6 @@ function NeoHub:CreateWindow(cfg)
 			},
 			Callback = function(c)
 				sr:Set(c.R * 255, true); sg:Set(c.G * 255, true); sb:Set(c.B * 255, true)
-				data.__r, data.__g, data.__b = math.floor(c.R * 255 + 0.5), math.floor(c.G * 255 + 0.5), math.floor(c.B * 255 + 0.5)
 				setColor(c)
 			end,
 		})
@@ -655,18 +790,66 @@ function NeoHub:CreateWindow(cfg)
 			end,
 		})
 
-		tab:AddSection("Cấu hình")
-		tab:AddLabel(hasFS and "Tự động lưu mọi thay đổi" or "Executor không hỗ trợ lưu file")
-		tab:AddButton({ Name = "Lưu cấu hình ngay", Callback = function() writeCfg(); Window:Notify({ Text = "Đã lưu cấu hình!" }) end })
+		tab:AddSection("Cấu hình theo tên")
+		if not (hasFS and canList) then tab:AddLabel("Executor không hỗ trợ lưu/liệt kê file") end
+		local nameBox = tab:AddTextbox({ Name = "Tên cấu hình", Placeholder = "vd: Farm1" })
+		local profDD
 		tab:AddButton({
-			Name = "Xoá cấu hình (chạy lại để áp dụng)",
+			Name = "Lưu với tên này",
 			Callback = function()
-				for k in pairs(data) do data[k] = nil end
-				pending = true
-				if hasFS then pcall(function() if isfile(path) then delfile(path) end end) end
-				Window:Notify({ Text = "Đã xoá cấu hình. Chạy lại script để áp dụng." })
+				local n = Window:SaveProfile(nameBox:Get())
+				if n then
+					profDD:Refresh(Window:GetProfiles(), n)
+					nameBox:Set("")
+					Window:Notify({ Text = "Đã lưu: " .. n })
+				else
+					Window:Notify({ Text = "Tên không hợp lệ hoặc không ghi được file." })
+				end
 			end,
 		})
+		profDD = tab:AddDropdown({
+			Name = "Chọn file (bấm là tải ngay)", Options = Window:GetProfiles(), Default = meta.selected, NoSave = true,
+			Callback = function(n)
+				if Window:LoadProfile(n) then
+					Window:Notify({ Text = "Đã tải cấu hình: " .. tostring(n) })
+				else
+					Window:Notify({ Text = "Không đọc được file: " .. tostring(n) })
+				end
+			end,
+		})
+		tab:AddButton({
+			Name = "Làm mới danh sách file",
+			Callback = function() profDD:Refresh(Window:GetProfiles()) end,
+		})
+		tab:AddToggle({
+			Name = "Auto Load file đã chọn khi chạy", NoSave = true, Default = meta.autoload == true,
+			Callback = function(v)
+				meta.autoload = v
+				writeMeta()
+				if v and not meta.selected then Window:Notify({ Text = "Hãy chọn 1 file để tự tải lần sau." }) end
+			end,
+		})
+		local armedName, armedAt = nil, 0
+		tab:AddButton({
+			Name = "Xoá file đã chọn (bấm 2 lần)",
+			Callback = function()
+				local n = profDD:Get()
+				if not n then Window:Notify({ Text = "Chưa chọn file nào." }); return end
+				if armedName ~= n or os.clock() - armedAt > 3 then
+					armedName, armedAt = n, os.clock()
+					Window:Notify({ Text = "Bấm lần nữa trong 3s để xoá: " .. n })
+					return
+				end
+				armedName = nil
+				if Window:DeleteProfile(n) then
+					profDD:Refresh(Window:GetProfiles())
+					Window:Notify({ Text = "Đã xoá: " .. n })
+				else
+					Window:Notify({ Text = "Không xoá được (executor thiếu delfile?)" })
+				end
+			end,
+		})
+		tab:AddLabel("Cấu hình hiện tại luôn tự động lưu")
 		tab:AddButton({ Name = "Hủy UI", Callback = function() Window:Destroy() end })
 		return tab
 	end
