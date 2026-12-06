@@ -494,12 +494,13 @@ function NeoHub:CreateWindow(cfg)
 		corner(ind, 2)
 		tint(ind, "BackgroundColor3")
 
-		local page = make("ScrollingFrame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ScrollBarThickness = 2, ScrollBarImageColor3 = T.Accent, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, Visible = false, Parent = content })
+		local root = make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false, Parent = content })
+		local page = make("ScrollingFrame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ScrollBarThickness = 2, ScrollBarImageColor3 = T.Accent, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, Parent = root })
 		tint(page, "ScrollBarImageColor3")
 		make("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder, Parent = page })
 		make("UIPadding", { PaddingRight = UDim.new(0, 6), PaddingBottom = UDim.new(0, 24), Parent = page })
 
-		local t = { btn = btn, ind = ind, page = page }
+		local t = { btn = btn, ind = ind, page = root }
 		tabs[#tabs + 1] = t
 		bind(btn.MouseButton1Click, function() select(t) end)
 		bind(btn.MouseEnter, function() if current ~= t then tw(btn, FAST, { BackgroundTransparency = 0.6 }) end end)
@@ -507,9 +508,10 @@ function NeoHub:CreateWindow(cfg)
 		if #tabs == 1 then select(t) end
 
 		local Tab = {}
+		local curPage, curPrefix = page, name
 
 		local function item(h)
-			local f = bg(make("Frame", { Size = UDim2.new(1, 0, 0, h), BackgroundColor3 = T.Item, ClipsDescendants = true, Parent = page }))
+			local f = bg(make("Frame", { Size = UDim2.new(1, 0, 0, h), BackgroundColor3 = T.Item, ClipsDescendants = true, Parent = curPage }))
 			corner(f, 8)
 			stroke(f, T.Hover, 1, 0.3)
 			return f
@@ -521,10 +523,10 @@ function NeoHub:CreateWindow(cfg)
 		local function label(parentF, txt, w)
 			return make("TextLabel", { Text = txt, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(12, 0), Size = UDim2.new(1, -(w or 24), 0, 38), Parent = parentF })
 		end
-		local function flagOf(o) return o.Flag or (name .. ":" .. tostring(o.Name or "?")) end
+		local function flagOf(o) return o.Flag or (curPrefix .. ":" .. tostring(o.Name or "?")) end
 
 		function Tab:AddSection(txt)
-			local l = make("TextLabel", { Text = string.upper(txt), Font = Enum.Font.GothamBold, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.new(1, 0, 0, 20), Parent = page })
+			local l = make("TextLabel", { Text = string.upper(txt), Font = Enum.Font.GothamBold, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.new(1, 0, 0, 20), Parent = curPage })
 			tint(l, "TextColor3")
 			make("UIPadding", { PaddingLeft = UDim.new(0, 4), Parent = l })
 		end
@@ -735,6 +737,56 @@ function NeoHub:CreateWindow(cfg)
 					if o.Callback then task.spawn(o.Callback, col) end
 				end)
 			end
+		end
+
+		--// MỤC CON: Tab:CreateSubTab("Farm") -> dùng giống Tab (AddToggle, AddSlider...)
+		local subBar, curSub
+		local function selectSub(sb)
+			if curSub == sb then return end
+			if curSub then
+				curSub.page.Visible = false
+				tw(curSub.btn, FAST, { BackgroundColor3 = T.Item, TextColor3 = T.Sub })
+			end
+			curSub = sb
+			sb.page.Position = UDim2.fromOffset(0, 40)
+			sb.page.Visible = true
+			tw(sb.page, MED, { Position = UDim2.fromOffset(0, 36) })
+			tw(sb.btn, FAST, { BackgroundColor3 = T.Accent, TextColor3 = Color3.new(1, 1, 1) })
+		end
+
+		function Tab:CreateSubTab(subName)
+			if not subBar then
+				page.Visible = false
+				subBar = make("ScrollingFrame", { Size = UDim2.new(1, 0, 0, 30), BackgroundTransparency = 1, ScrollBarThickness = 0, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.X, ScrollingDirection = Enum.ScrollingDirection.X, Parent = root })
+				make("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder, Parent = subBar })
+			end
+			local sbtn = make("TextButton", { Text = subName, Font = Enum.Font.GothamBold, TextSize = 12, TextColor3 = T.Sub, BackgroundColor3 = T.Item, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.new(0, 0, 1, 0), Parent = subBar })
+			corner(sbtn, 8)
+			make("UIPadding", { PaddingLeft = UDim.new(0, 14), PaddingRight = UDim.new(0, 14), Parent = sbtn })
+			local spage = make("ScrollingFrame", { Position = UDim2.fromOffset(0, 36), Size = UDim2.new(1, 0, 1, -36), BackgroundTransparency = 1, ScrollBarThickness = 2, ScrollBarImageColor3 = T.Accent, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, Visible = false, Parent = root })
+			tint(spage, "ScrollBarImageColor3")
+			make("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder, Parent = spage })
+			make("UIPadding", { PaddingRight = UDim.new(0, 6), PaddingBottom = UDim.new(0, 24), Parent = spage })
+			local sb = { btn = sbtn, page = spage }
+			themed(function(a) if curSub == sb then sbtn.BackgroundColor3 = a end end)
+			bind(sbtn.MouseButton1Click, function() selectSub(sb) end)
+			bind(sbtn.MouseEnter, function() if curSub ~= sb then tw(sbtn, FAST, { BackgroundColor3 = T.Hover }) end end)
+			bind(sbtn.MouseLeave, function() if curSub ~= sb then tw(sbtn, FAST, { BackgroundColor3 = T.Item }) end end)
+			if not curSub then selectSub(sb) end
+
+			local prefix = name .. ">" .. subName
+			return setmetatable({}, { __index = function(_, k)
+				local fn = Tab[k]
+				if k == "CreateSubTab" or type(fn) ~= "function" then return nil end
+				return function(_, ...)
+					local op, opf = curPage, curPrefix
+					curPage, curPrefix = spage, prefix
+					local r = table.pack(pcall(fn, Tab, ...))
+					curPage, curPrefix = op, opf
+					if not r[1] then error(r[2], 0) end
+					return table.unpack(r, 2, r.n)
+				end
+			end })
 		end
 
 		return Tab
