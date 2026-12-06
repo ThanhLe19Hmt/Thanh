@@ -1,7 +1,8 @@
---// NeoHub UI Library | Đen + Xanh | 1 file, không phụ thuộc HTTP -> load tức thì
+--// NeoHub UI Library v1.1 | Đen + Xanh | 1 file, không phụ thuộc HTTP
 local TS = game:GetService("TweenService")
 local UIS = game:GetService("UserInputService")
 local Players = game:GetService("Players")
+local HttpService = game:GetService("HttpService")
 
 local NeoHub = {}
 
@@ -20,6 +21,9 @@ local T = {
 local FAST = TweenInfo.new(0.16, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 local MED = TweenInfo.new(0.35, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 local DRAG = TweenInfo.new(0.06, Enum.EasingStyle.Linear)
+
+local hasFS = type(writefile) == "function" and type(readfile) == "function" and type(isfile) == "function"
+	and type(makefolder) == "function" and type(isfolder) == "function"
 
 local function tw(o, info, p)
 	local t = TS:Create(o, info, p)
@@ -60,12 +64,18 @@ end
 local function isMove(i)
 	return i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch
 end
+local function accent2Of(c)
+	local h, s = c:ToHSV()
+	return Color3.fromHSV((h - 0.065) % 1, s, 1)
+end
 
 function NeoHub:CreateWindow(cfg)
 	cfg = cfg or {}
 	local title = cfg.Title or "NeoHub"
 	local icon = cfg.Icon or "rbxassetid://91752692737186"
 	local toggleKey = cfg.Key or Enum.KeyCode.RightControl
+	local mapName = cfg.Map or "Unknown"
+
 	local conns = {}
 	local function bind(sig, fn)
 		local c = sig:Connect(fn)
@@ -73,30 +83,117 @@ function NeoHub:CreateWindow(cfg)
 		return c
 	end
 
+	--// CONFIG (lưu / tải)
+	local dir = "NeoHub"
+	local fname = tostring(cfg.ConfigName or cfg.Map or "Default"):gsub("[^%w_%-]", "_")
+	local path = dir .. "/" .. fname .. ".json"
+	local data = {}
+	if hasFS then
+		pcall(function()
+			if isfile(path) then
+				local d = HttpService:JSONDecode(readfile(path))
+				if type(d) == "table" then data = d end
+			end
+		end)
+	end
+
+	local manual = Color3.fromRGB(
+		math.clamp(tonumber(data.__r) or 0, 0, 255),
+		math.clamp(tonumber(data.__g) or 140, 0, 255),
+		math.clamp(tonumber(data.__b) or 255, 0, 255)
+	)
+	local autoColor = data.__auto == true
+	local alpha = math.clamp((tonumber(data.__trans) or 0) / 100, 0, 1)
+
+	local function writeCfg()
+		if not hasFS then return end
+		data.__r = math.floor(manual.R * 255 + 0.5)
+		data.__g = math.floor(manual.G * 255 + 0.5)
+		data.__b = math.floor(manual.B * 255 + 0.5)
+		pcall(function()
+			if not isfolder(dir) then makefolder(dir) end
+			writefile(path, HttpService:JSONEncode(data))
+		end)
+	end
+	local pending = false
+	local function queueSave()
+		if pending then return end
+		pending = true
+		task.delay(0.6, function() pending = false; writeCfg() end)
+	end
+
+	--// THEME (đổi màu realtime)
+	local accentVal = Instance.new("Color3Value")
+	accentVal.Value = manual
+	T.Accent, T.Accent2 = manual, accent2Of(manual)
+	local themedFns = {}
+	local function themed(fn) themedFns[#themedFns + 1] = fn; fn(T.Accent, T.Accent2) end
+	local function tint(o, p) themed(function(a) o[p] = a end) end
+	local function tgrad(g, flip)
+		themed(function(a, b) g.Color = flip and ColorSequence.new(b, a) or ColorSequence.new(a, b) end)
+	end
+	bind(accentVal.Changed, function(c)
+		T.Accent, T.Accent2 = c, accent2Of(c)
+		for i = 1, #themedFns do themedFns[i](T.Accent, T.Accent2) end
+	end)
+
+	local colorTween
+	local function setColor(c)
+		if colorTween then colorTween:Cancel() end
+		manual = c
+		accentVal.Value = c
+		queueSave()
+	end
+
+	--// ĐỘ TRONG SUỐT NỀN
+	local bgObjs = {}
+	local function bg(o)
+		bgObjs[#bgObjs + 1] = o
+		o.BackgroundTransparency = alpha
+		return o
+	end
+	local function applyAlpha()
+		for i = #bgObjs, 1, -1 do
+			local o = bgObjs[i]
+			if o.Parent then o.BackgroundTransparency = alpha else table.remove(bgObjs, i) end
+		end
+	end
+
+	--// GUI
 	local ok, parent = pcall(function() return (gethui and gethui()) or game:GetService("CoreGui") end)
 	if not ok or not parent then parent = Players.LocalPlayer:WaitForChild("PlayerGui") end
 	local old = parent:FindFirstChild("NeoHubUI")
 	if old then old:Destroy() end
 
 	local gui = make("ScreenGui", { Name = "NeoHubUI", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 999, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, Parent = parent })
-	bind(gui.Destroying, function() for _, c in ipairs(conns) do c:Disconnect() end end)
+	bind(gui.Destroying, function()
+		writeCfg()
+		for _, c in ipairs(conns) do c:Disconnect() end
+	end)
 
 	local mobile = UIS.TouchEnabled and not UIS.KeyboardEnabled
-	local size = mobile and UDim2.fromOffset(480, 300) or UDim2.fromOffset(590, 385)
+	local vp = (workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize) or Vector2.new(1280, 720)
+	local defW, defH = mobile and 480 or 590, mobile and 300 or 385
+	local maxW, maxH = math.min(900, vp.X - 20), math.min(620, vp.Y - 20)
+	local minW, minH = math.min(420, maxW), math.min(270, maxH)
+	local curW = math.clamp(tonumber(data.__w) or defW, minW, maxW)
+	local curH = math.clamp(tonumber(data.__h) or defH, minH, maxH)
 
 	--// MAIN
-	local main = make("CanvasGroup", { Name = "Main", Size = size, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), BackgroundColor3 = T.BG, GroupTransparency = 1, Visible = false, Parent = gui })
+	local main = make("CanvasGroup", { Name = "Main", Size = UDim2.fromOffset(curW, curH), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), BackgroundColor3 = T.BG, GroupTransparency = 1, Visible = false, Parent = gui })
+	bg(main)
 	corner(main, 12)
 	local scale = make("UIScale", { Scale = 0.9, Parent = main })
 	local mainStroke = stroke(main, T.Accent, 1.2, 0.35)
-	grad(mainStroke, T.Accent2, T.Accent, 45)
+	tgrad(grad(mainStroke, T.Accent2, T.Accent, 45), true)
 
 	--// TOP BAR
-	local top = make("Frame", { Size = UDim2.new(1, 0, 0, 42), BackgroundColor3 = T.Panel, Parent = main })
+	local top = bg(make("Frame", { Size = UDim2.new(1, 0, 0, 42), BackgroundColor3 = T.Panel, Parent = main }))
 	local titleLbl = make("TextLabel", { Text = title, Font = Enum.Font.GothamBlack, TextSize = 20, TextColor3 = Color3.new(1, 1, 1), TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(16, 0), Size = UDim2.new(0, 120, 1, 0), Parent = top })
-	grad(titleLbl, T.Accent2, T.Accent, 0)
-	make("TextLabel", { Text = cfg.Subtitle or "v1.0", TextColor3 = T.Sub, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(92, 2), Size = UDim2.new(0, 60, 1, 0), Parent = top })
+	tgrad(grad(titleLbl, T.Accent2, T.Accent, 0), true)
+	make("TextLabel", { Text = cfg.Subtitle or "v1.1", TextColor3 = T.Sub, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(92, 2), Size = UDim2.new(0, 60, 1, 0), Parent = top })
 	local line = make("Frame", { Position = UDim2.fromOffset(0, 42), Size = UDim2.new(1, 0, 0, 1), BackgroundColor3 = T.Accent, Parent = main })
+	tint(line, "BackgroundColor3")
 	make("UIGradient", { Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0.2), NumberSequenceKeypoint.new(1, 1) }), Parent = line })
 
 	local function topBtn(txt, x, hoverCol)
@@ -127,26 +224,56 @@ function NeoHub:CreateWindow(cfg)
 	end
 
 	--// BODY
-	local side = make("Frame", { Position = UDim2.fromOffset(0, 43), Size = UDim2.new(0, 140, 1, -43), BackgroundColor3 = T.Panel, Parent = main })
+	local side = bg(make("Frame", { Position = UDim2.fromOffset(0, 43), Size = UDim2.new(0, 140, 1, -43), BackgroundColor3 = T.Panel, Parent = main }))
 	local tabList = make("ScrollingFrame", { Position = UDim2.fromOffset(8, 8), Size = UDim2.new(1, -16, 1, -72), BackgroundTransparency = 1, ScrollBarThickness = 0, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, Parent = side })
 	make("UIListLayout", { Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder, Parent = tabList })
+	local content = make("Frame", { Position = UDim2.fromOffset(148, 51), Size = UDim2.new(1, -156, 1, -59), BackgroundTransparency = 1, ClipsDescendants = true, Parent = main })
 
 	local plr = Players.LocalPlayer
-	local mapName = cfg.Map or "Unknown"
-	local foot = make("Frame", { Position = UDim2.new(0, 8, 1, -56), Size = UDim2.new(1, -16, 0, 48), BackgroundColor3 = T.Item, Parent = side })
+	local foot = bg(make("Frame", { Position = UDim2.new(0, 8, 1, -56), Size = UDim2.new(1, -16, 0, 48), BackgroundColor3 = T.Item, Parent = side }))
 	corner(foot, 10)
 	stroke(foot, T.Hover, 1, 0.3)
 	local footAv = make("ImageLabel", { Size = UDim2.fromOffset(34, 34), Position = UDim2.fromOffset(7, 7), BackgroundColor3 = T.Hover, Parent = foot })
 	corner(footAv, 17)
-	stroke(footAv, T.Accent, 1.5, 0.2)
+	tint(stroke(footAv, T.Accent, 1.5, 0.2), "Color")
 	make("TextLabel", { Text = plr.DisplayName, Font = Enum.Font.GothamBold, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Position = UDim2.fromOffset(48, 8), Size = UDim2.new(1, -54, 0, 16), Parent = foot })
-	make("TextLabel", { Text = mapName, TextColor3 = T.Accent, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Position = UDim2.fromOffset(48, 25), Size = UDim2.new(1, -54, 0, 14), Parent = foot })
-	local content = make("Frame", { Position = UDim2.fromOffset(148, 51), Size = UDim2.new(1, -156, 1, -59), BackgroundTransparency = 1, ClipsDescendants = true, Parent = main })
+	tint(make("TextLabel", { Text = mapName, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Position = UDim2.fromOffset(48, 25), Size = UDim2.new(1, -54, 0, 14), Parent = foot }), "TextColor3")
+
+	--// RESIZE (kéo góc phải dưới)
+	local grip = make("TextButton", { Text = "◢", TextSize = 16, BackgroundTransparency = 1, Size = UDim2.fromOffset(24, 24), Position = UDim2.new(1, -24, 1, -24), ZIndex = 10, Parent = main })
+	tint(grip, "TextColor3")
+	do
+		local rs, sMouse, sW, sH, sPos
+		bind(grip.InputBegan, function(i)
+			if isPress(i) then
+				rs, sMouse, sW, sH, sPos = true, i.Position, curW, curH, main.Position
+			end
+		end)
+		bind(UIS.InputChanged, function(i)
+			if rs and isMove(i) then
+				local d = (i.Position - sMouse) / math.max(scale.Scale, 0.1)
+				curW = math.clamp(sW + d.X, minW, maxW)
+				curH = math.clamp(sH + d.Y, minH, maxH)
+				tw(main, DRAG, {
+					Size = UDim2.fromOffset(curW, curH),
+					Position = UDim2.new(sPos.X.Scale, sPos.X.Offset + (curW - sW) / 2, sPos.Y.Scale, sPos.Y.Offset + (curH - sH) / 2),
+				})
+			end
+		end)
+		bind(UIS.InputEnded, function(i)
+			if rs and isPress(i) then
+				rs = false
+				data.__w, data.__h = math.floor(curW), math.floor(curH)
+				queueSave()
+			end
+		end)
+	end
 
 	--// ICON (khi ẩn menu)
 	local icoBtn = make("ImageButton", { Name = "NeoIcon", Image = icon, Size = UDim2.fromOffset(56, 56), Position = UDim2.new(0, 24, 0.5, -28), BackgroundColor3 = T.BG, ImageTransparency = 1, BackgroundTransparency = 1, Visible = false, ScaleType = Enum.ScaleType.Fit, Parent = gui })
 	corner(icoBtn, 16)
 	local icoStroke = stroke(icoBtn, T.Accent, 1.5, 1)
+	tint(icoStroke, "Color")
 	local icoScale = make("UIScale", { Parent = icoBtn })
 	make("UIPadding", { PaddingTop = UDim.new(0, 6), PaddingBottom = UDim.new(0, 6), PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 6), Parent = icoBtn })
 
@@ -204,6 +331,19 @@ function NeoHub:CreateWindow(cfg)
 		if not gp and i.KeyCode == toggleKey then setOpen(not open) end
 	end)
 
+	--// TỰ ĐỔI MÀU MỖI 1 GIÂY
+	task.spawn(function()
+		local hue = manual:ToHSV()
+		while gui.Parent do
+			if autoColor and open then
+				hue = (hue + 0.09) % 1
+				if colorTween then colorTween:Cancel() end
+				colorTween = tw(accentVal, TweenInfo.new(1, Enum.EasingStyle.Linear), { Value = Color3.fromHSV(hue, 0.85, 1) })
+			end
+			task.wait(1)
+		end
+	end)
+
 	--// NOTIFY
 	local holder = make("Frame", { Size = UDim2.new(0, 260, 1, -20), Position = UDim2.new(1, -272, 0, 0), BackgroundTransparency = 1, Parent = gui })
 	make("UIListLayout", { Padding = UDim.new(0, 6), VerticalAlignment = Enum.VerticalAlignment.Bottom, Parent = holder })
@@ -229,6 +369,8 @@ function NeoHub:CreateWindow(cfg)
 		end)
 	end
 
+	function Window:Save() writeCfg() end
+
 	--// TABS
 	local tabs, current = {}, nil
 
@@ -253,10 +395,12 @@ function NeoHub:CreateWindow(cfg)
 		make("UIPadding", { PaddingLeft = UDim.new(0, 16), Parent = btn })
 		local ind = make("Frame", { Size = UDim2.fromOffset(3, 0), AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, -12, 0.5, 0), BackgroundColor3 = T.Accent, Parent = btn })
 		corner(ind, 2)
+		tint(ind, "BackgroundColor3")
 
 		local page = make("ScrollingFrame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ScrollBarThickness = 2, ScrollBarImageColor3 = T.Accent, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, Visible = false, Parent = content })
+		tint(page, "ScrollBarImageColor3")
 		make("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder, Parent = page })
-		make("UIPadding", { PaddingRight = UDim.new(0, 6), PaddingBottom = UDim.new(0, 4), Parent = page })
+		make("UIPadding", { PaddingRight = UDim.new(0, 6), PaddingBottom = UDim.new(0, 24), Parent = page })
 
 		local t = { btn = btn, ind = ind, page = page }
 		tabs[#tabs + 1] = t
@@ -268,7 +412,7 @@ function NeoHub:CreateWindow(cfg)
 		local Tab = {}
 
 		local function item(h)
-			local f = make("Frame", { Size = UDim2.new(1, 0, 0, h), BackgroundColor3 = T.Item, ClipsDescendants = true, Parent = page })
+			local f = bg(make("Frame", { Size = UDim2.new(1, 0, 0, h), BackgroundColor3 = T.Item, ClipsDescendants = true, Parent = page }))
 			corner(f, 8)
 			stroke(f, T.Hover, 1, 0.3)
 			return f
@@ -280,9 +424,11 @@ function NeoHub:CreateWindow(cfg)
 		local function label(parentF, txt, w)
 			return make("TextLabel", { Text = txt, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(12, 0), Size = UDim2.new(1, -(w or 24), 0, 38), Parent = parentF })
 		end
+		local function flagOf(o) return o.Flag or (name .. ":" .. tostring(o.Name or "?")) end
 
 		function Tab:AddSection(txt)
-			local l = make("TextLabel", { Text = string.upper(txt), TextColor3 = T.Accent, Font = Enum.Font.GothamBold, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.new(1, 0, 0, 20), Parent = page })
+			local l = make("TextLabel", { Text = string.upper(txt), Font = Enum.Font.GothamBold, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.new(1, 0, 0, 20), Parent = page })
+			tint(l, "TextColor3")
 			make("UIPadding", { PaddingLeft = UDim.new(0, 4), Parent = l })
 		end
 
@@ -297,7 +443,7 @@ function NeoHub:CreateWindow(cfg)
 		function Tab:AddButton(o)
 			local f = item(38)
 			label(f, o.Name or "Button")
-			make("TextLabel", { Text = "›", TextSize = 20, TextColor3 = T.Accent, Position = UDim2.new(1, -28, 0, 0), Size = UDim2.fromOffset(20, 38), Parent = f })
+			tint(make("TextLabel", { Text = "›", TextSize = 20, Position = UDim2.new(1, -28, 0, 0), Size = UDim2.fromOffset(20, 38), Parent = f }), "TextColor3")
 			local hit = make("TextButton", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Parent = f })
 			hoverFx(f, hit)
 			bind(hit.MouseButton1Click, function()
@@ -308,7 +454,10 @@ function NeoHub:CreateWindow(cfg)
 		end
 
 		function Tab:AddToggle(o)
-			local state = o.Default or false
+			local flag = flagOf(o)
+			local state = data[flag]
+			if state == nil then state = o.Default or false end
+			state = state == true
 			local f = item(38)
 			label(f, o.Name or "Toggle", 70)
 			local track = make("Frame", { Size = UDim2.fromOffset(38, 20), Position = UDim2.new(1, -50, 0.5, -10), BackgroundColor3 = T.Track, Parent = f })
@@ -321,24 +470,34 @@ function NeoHub:CreateWindow(cfg)
 				state = v
 				tw(track, FAST, { BackgroundColor3 = v and T.Accent or T.Track })
 				tw(knob, FAST, { Position = v and UDim2.fromOffset(21, 3) or UDim2.fromOffset(3, 3) })
-				if not silent and o.Callback then task.spawn(o.Callback, v) end
+				if not silent then
+					data[flag] = v
+					queueSave()
+					if o.Callback then task.spawn(o.Callback, v) end
+				end
 			end
+			themed(function(a) if state then track.BackgroundColor3 = a end end)
 			bind(hit.MouseButton1Click, function() set(not state) end)
-			set(state, not state)
-			return { Set = function(_, v) set(v) end, Get = function() return state end }
+			set(state, true)
+			if o.Callback then task.spawn(o.Callback, state) end
+			return { Set = function(_, v, silent) set(v, silent) end, Get = function() return state end }
 		end
 
 		function Tab:AddSlider(o)
+			local flag = flagOf(o)
 			local min, max, inc = o.Min or 0, o.Max or 100, o.Increment or 1
-			local val = o.Default or min
+			local val = tonumber(data[flag])
+			if val == nil then val = o.Default or min end
+			val = math.clamp(val, min, max)
 			local f = item(54)
 			label(f, o.Name or "Slider", 90).Size = UDim2.new(1, -90, 0, 30)
-			local vl = make("TextLabel", { Text = tostring(val), TextColor3 = T.Accent, Font = Enum.Font.GothamBold, TextXAlignment = Enum.TextXAlignment.Right, Position = UDim2.new(1, -72, 0, 0), Size = UDim2.fromOffset(60, 30), Parent = f })
+			local vl = make("TextLabel", { Text = tostring(val), Font = Enum.Font.GothamBold, TextXAlignment = Enum.TextXAlignment.Right, Position = UDim2.new(1, -72, 0, 0), Size = UDim2.fromOffset(60, 30), Parent = f })
+			tint(vl, "TextColor3")
 			local bar = make("Frame", { Position = UDim2.new(0, 12, 0, 38), Size = UDim2.new(1, -24, 0, 6), BackgroundColor3 = T.Track, Parent = f })
 			corner(bar, 3)
 			local fill = make("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = Color3.new(1, 1, 1), Parent = bar })
 			corner(fill, 3)
-			grad(fill, T.Accent, T.Accent2, 0)
+			tgrad(grad(fill, T.Accent, T.Accent2, 0))
 			local hit = make("TextButton", { Position = UDim2.fromOffset(0, 26), Size = UDim2.new(1, 0, 1, -26), BackgroundTransparency = 1, Parent = f })
 			local function set(v, silent)
 				v = math.clamp(math.floor((v - min) / inc + 0.5) * inc + min, min, max)
@@ -347,7 +506,11 @@ function NeoHub:CreateWindow(cfg)
 				val = v
 				vl.Text = tostring(v)
 				tw(fill, DRAG, { Size = UDim2.fromScale((v - min) / (max - min), 1) })
-				if not silent and o.Callback then task.spawn(o.Callback, v) end
+				if not silent then
+					data[flag] = v
+					queueSave()
+					if o.Callback then task.spawn(o.Callback, v) end
+				end
 			end
 			local function fromX(x) set(min + (max - min) * math.clamp((x - bar.AbsolutePosition.X) / bar.AbsoluteSize.X, 0, 1)) end
 			local dragging = false
@@ -355,17 +518,22 @@ function NeoHub:CreateWindow(cfg)
 			bind(UIS.InputChanged, function(i) if dragging and isMove(i) then fromX(i.Position.X) end end)
 			bind(UIS.InputEnded, function(i) if isPress(i) then dragging = false end end)
 			set(val, true)
-			return { Set = function(_, v) set(v) end, Get = function() return val end }
+			if o.Callback then task.spawn(o.Callback, val) end
+			return { Set = function(_, v, silent) set(v, silent) end, Get = function() return val end }
 		end
 
 		function Tab:AddDropdown(o)
+			local flag = flagOf(o)
 			local opts = o.Options or {}
-			local sel = o.Default
+			local sel = data[flag]
+			if sel == nil or not table.find(opts, sel) then sel = o.Default end
 			local isOpen = false
 			local f = item(38)
+			f.ClipsDescendants = true
 			label(f, o.Name or "Dropdown", 130)
-			local selLbl = make("TextLabel", { Text = tostring(sel or "..."), TextColor3 = T.Accent, TextXAlignment = Enum.TextXAlignment.Right, Position = UDim2.new(1, -128, 0, 0), Size = UDim2.fromOffset(100, 38), Parent = f })
-			local arrow = make("TextLabel", { Text = "▾", TextSize = 14, TextColor3 = T.Sub, Position = UDim2.new(1, -26, 0, 0), Size = UDim2.fromOffset(18, 38), Rotation = 0, Parent = f })
+			local selLbl = make("TextLabel", { Text = tostring(sel or "..."), TextXAlignment = Enum.TextXAlignment.Right, Position = UDim2.new(1, -128, 0, 0), Size = UDim2.fromOffset(100, 38), Parent = f })
+			tint(selLbl, "TextColor3")
+			local arrow = make("TextLabel", { Text = "▾", TextSize = 14, TextColor3 = T.Sub, Position = UDim2.new(1, -26, 0, 0), Size = UDim2.fromOffset(18, 38), Parent = f })
 			local hit = make("TextButton", { Size = UDim2.new(1, 0, 0, 38), BackgroundTransparency = 1, Parent = f })
 			hoverFx(f, hit)
 			local list = make("Frame", { Position = UDim2.fromOffset(0, 38), Size = UDim2.new(1, 0, 1, -38), BackgroundTransparency = 1, Parent = f })
@@ -374,21 +542,24 @@ function NeoHub:CreateWindow(cfg)
 			local btns = {}
 			local function refresh()
 				selLbl.Text = tostring(sel or "...")
-				for name, b in pairs(btns) do tw(b, FAST, { TextColor3 = (name == sel) and T.Accent or T.Text }) end
+				for n, b in pairs(btns) do b.TextColor3 = (n == sel) and T.Accent or T.Text end
 			end
-			for _, name in ipairs(opts) do
-				local b = make("TextButton", { Text = tostring(name), BackgroundColor3 = T.Hover, BackgroundTransparency = 0.4, Size = UDim2.new(1, 0, 0, 26), Parent = list })
+			themed(function() refresh() end)
+			for _, n in ipairs(opts) do
+				local b = make("TextButton", { Text = tostring(n), BackgroundColor3 = T.Hover, BackgroundTransparency = 0.4, Size = UDim2.new(1, 0, 0, 26), Parent = list })
 				corner(b, 6)
-				btns[name] = b
+				btns[n] = b
 				bind(b.MouseEnter, function() tw(b, FAST, { BackgroundTransparency = 0 }) end)
 				bind(b.MouseLeave, function() tw(b, FAST, { BackgroundTransparency = 0.4 }) end)
 				bind(b.MouseButton1Click, function()
-					sel = name
+					sel = n
 					refresh()
 					isOpen = false
 					tw(f, MED, { Size = UDim2.new(1, 0, 0, 38) })
 					tw(arrow, MED, { Rotation = 0 })
-					if o.Callback then task.spawn(o.Callback, name) end
+					data[flag] = n
+					queueSave()
+					if o.Callback then task.spawn(o.Callback, n) end
 				end)
 			end
 			bind(hit.MouseButton1Click, function()
@@ -397,10 +568,107 @@ function NeoHub:CreateWindow(cfg)
 				tw(arrow, MED, { Rotation = isOpen and 180 or 0 })
 			end)
 			refresh()
-			return { Set = function(_, v) sel = v; refresh(); if o.Callback then task.spawn(o.Callback, v) end end, Get = function() return sel end }
+			if sel ~= nil and o.Callback then task.spawn(o.Callback, sel) end
+			return {
+				Set = function(_, v, silent)
+					sel = v
+					refresh()
+					if not silent then
+						data[flag] = v
+						queueSave()
+						if o.Callback then task.spawn(o.Callback, v) end
+					end
+				end,
+				Get = function() return sel end,
+			}
+		end
+
+		function Tab:AddPalette(o)
+			local f = item(64)
+			label(f, o.Name or "Màu").Size = UDim2.new(1, -24, 0, 30)
+			local row = make("Frame", { Position = UDim2.fromOffset(12, 32), Size = UDim2.new(1, -24, 0, 26), BackgroundTransparency = 1, Parent = f })
+			make("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 8), Parent = row })
+			for _, col in ipairs(o.Colors or {}) do
+				local b = make("TextButton", { Size = UDim2.fromOffset(26, 26), BackgroundColor3 = col, Parent = row })
+				corner(b, 13)
+				local sc = make("UIScale", { Parent = b })
+				bind(b.MouseEnter, function() tw(sc, FAST, { Scale = 1.18 }) end)
+				bind(b.MouseLeave, function() tw(sc, FAST, { Scale = 1 }) end)
+				bind(b.MouseButton1Click, function()
+					tw(sc, TweenInfo.new(0.08), { Scale = 0.9 }).Completed:Connect(function() tw(sc, FAST, { Scale = 1.18 }) end)
+					if o.Callback then task.spawn(o.Callback, col) end
+				end)
+			end
 		end
 
 		return Tab
+	end
+
+	--// TAB CÀI ĐẶT SẴN (màu, độ trong suốt, kích thước, cấu hình)
+	function Window:CreateSettingsTab(name)
+		local tab = Window:CreateTab(name or "Settings")
+		local sr, sg, sb
+
+		tab:AddSection("Màu menu")
+		tab:AddToggle({
+			Name = "Tự đổi màu (mỗi 1 giây)", Flag = "__auto", Default = false,
+			Callback = function(v)
+				autoColor = v
+				if not v then
+					if colorTween then colorTween:Cancel() end
+					tw(accentVal, MED, { Value = manual })
+				end
+			end,
+		})
+		local function fromSliders()
+			if not (sr and sg and sb) then return end
+			setColor(Color3.fromRGB(sr:Get(), sg:Get(), sb:Get()))
+		end
+		sr = tab:AddSlider({ Name = "Đỏ (R)", Flag = "__r", Min = 0, Max = 255, Default = math.floor(manual.R * 255 + 0.5), Callback = fromSliders })
+		sg = tab:AddSlider({ Name = "Xanh lá (G)", Flag = "__g", Min = 0, Max = 255, Default = math.floor(manual.G * 255 + 0.5), Callback = fromSliders })
+		sb = tab:AddSlider({ Name = "Xanh dương (B)", Flag = "__b", Min = 0, Max = 255, Default = math.floor(manual.B * 255 + 0.5), Callback = fromSliders })
+		tab:AddPalette({
+			Name = "Màu nhanh",
+			Colors = {
+				Color3.fromRGB(0, 140, 255), Color3.fromRGB(0, 220, 255), Color3.fromRGB(150, 80, 255),
+				Color3.fromRGB(255, 70, 160), Color3.fromRGB(255, 60, 70), Color3.fromRGB(255, 150, 30), Color3.fromRGB(40, 230, 120),
+			},
+			Callback = function(c)
+				sr:Set(c.R * 255, true); sg:Set(c.G * 255, true); sb:Set(c.B * 255, true)
+				data.__r, data.__g, data.__b = math.floor(c.R * 255 + 0.5), math.floor(c.G * 255 + 0.5), math.floor(c.B * 255 + 0.5)
+				setColor(c)
+			end,
+		})
+
+		tab:AddSection("Giao diện")
+		tab:AddSlider({
+			Name = "Ẩn nền menu (%)", Flag = "__trans", Min = 0, Max = 100, Default = 0,
+			Callback = function(v) alpha = v / 100; applyAlpha() end,
+		})
+		tab:AddButton({
+			Name = "Đặt lại kích thước menu",
+			Callback = function()
+				curW, curH = math.clamp(defW, minW, maxW), math.clamp(defH, minH, maxH)
+				data.__w, data.__h = nil, nil
+				tw(main, MED, { Size = UDim2.fromOffset(curW, curH), Position = UDim2.fromScale(0.5, 0.5) })
+				queueSave()
+			end,
+		})
+
+		tab:AddSection("Cấu hình")
+		tab:AddLabel(hasFS and "Tự động lưu mọi thay đổi" or "Executor không hỗ trợ lưu file")
+		tab:AddButton({ Name = "Lưu cấu hình ngay", Callback = function() writeCfg(); Window:Notify({ Text = "Đã lưu cấu hình!" }) end })
+		tab:AddButton({
+			Name = "Xoá cấu hình (chạy lại để áp dụng)",
+			Callback = function()
+				for k in pairs(data) do data[k] = nil end
+				pending = true
+				if hasFS then pcall(function() if isfile(path) then delfile(path) end end) end
+				Window:Notify({ Text = "Đã xoá cấu hình. Chạy lại script để áp dụng." })
+			end,
+		})
+		tab:AddButton({ Name = "Hủy UI", Callback = function() Window:Destroy() end })
+		return tab
 	end
 
 	function Window:Toggle() setOpen(not open) end
@@ -419,7 +687,7 @@ function NeoHub:CreateWindow(cfg)
 	corner(spAv, 20)
 	stroke(spAv, T.Accent, 1.5, 0.2)
 	make("TextLabel", { Text = plr.DisplayName, Font = Enum.Font.GothamBold, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Position = UDim2.fromOffset(72, 156), Size = UDim2.new(1, -96, 0, 18), Parent = splash })
-	local status = make("TextLabel", { Text = "Đang tải...", TextColor3 = T.Sub, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(72, 175), Size = UDim2.new(1, -96, 0, 14), Parent = splash })
+	local status = make("TextLabel", { Text = "Đang tải cấu hình...", TextColor3 = T.Sub, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(72, 175), Size = UDim2.new(1, -96, 0, 14), Parent = splash })
 	local spBar = make("Frame", { Position = UDim2.fromOffset(24, 208), Size = UDim2.new(1, -48, 0, 5), BackgroundColor3 = T.Track, Parent = splash })
 	corner(spBar, 3)
 	local spFill = make("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = Color3.new(1, 1, 1), Parent = spBar })
@@ -453,14 +721,3 @@ function NeoHub:CreateWindow(cfg)
 end
 
 return NeoHub
-
---[[ VÍ DỤ:
-local NeoHub = loadstring(game:HttpGet("LINK_RAW_NEOHUB"))()
-local Win = NeoHub:CreateWindow({ Title = "NeoHub", Icon = "rbxassetid://91752692737186" })
-local Main = Win:CreateTab("Main")
-Main:AddSection("Farm")
-Main:AddToggle({ Name = "Auto Farm", Default = false, Callback = function(v) print(v) end })
-Main:AddSlider({ Name = "Speed", Min = 1, Max = 100, Default = 20, Callback = function(v) print(v) end })
-Main:AddDropdown({ Name = "Mode", Options = { "Easy", "Normal", "Hard" }, Default = "Normal", Callback = print })
-Main:AddButton({ Name = "Teleport", Callback = function() Win:Notify({ Title = "NeoHub", Text = "Đã teleport!" }) end })
-]]
