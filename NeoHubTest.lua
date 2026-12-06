@@ -90,7 +90,6 @@ function NeoHub:CreateWindow(cfg)
 	local scale = make("UIScale", { Scale = 0.9, Parent = main })
 	local mainStroke = stroke(main, T.Accent, 1.2, 0.35)
 	grad(mainStroke, T.Accent2, T.Accent, 45)
-	grad(main, Color3.fromRGB(12, 14, 22), Color3.fromRGB(5, 6, 9), 90)
 
 	--// TOP BAR
 	local top = make("Frame", { Size = UDim2.new(1, 0, 0, 42), BackgroundColor3 = T.Panel, Parent = main })
