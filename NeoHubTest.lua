@@ -120,7 +120,7 @@ function NeoHub:CreateWindow(cfg)
 		return s
 	end
 	local meta = readJson(pdir .. "/_meta.json") or {}
-	local function writeMeta() writeJson(pdir .. "/_meta.json", meta) end
+	local function writeMeta() return writeJson(pdir .. "/_meta.json", meta) end
 	local function listProfiles()
 		local out = {}
 		if not (hasFS and canList) then return out end
@@ -149,7 +149,6 @@ function NeoHub:CreateWindow(cfg)
 	)
 	local autoColor = data.__auto == true
 	local alpha = math.clamp((tonumber(data.__trans) or 0) / 100, 0, 1)
-local wingsOn = data.__wings ~= false
 
 	local function snapshot()
 		for flag, comp in pairs(reg) do
@@ -394,39 +393,6 @@ local wingsOn = data.__wings ~= false
 		end
 	end)
 
-	--// ẢNH CÁNH (hiện phía sau menu khi mở)
-	local wings = make("ImageLabel", { Name = "Wings", BackgroundTransparency = 1, ImageTransparency = 1, ScaleType = Enum.ScaleType.Fit, AnchorPoint = Vector2.new(0.5, 0.5), ZIndex = 0, Visible = false, Parent = gui })
-	local wingRatio = tonumber(cfg.WingsRatio) or (768 / 1380) -- cao / rộng của ảnh
-	local wingScale = tonumber(cfg.WingsScale) or 1.75 -- rộng cánh = rộng menu x số này
-	if cfg.Wings then
-		task.spawn(function()
-			local okW, res = pcall(function()
-				local src = tostring(cfg.Wings)
-				if src:match("^https?://") then
-					local getAsset = getcustomasset or getsynasset
-					if not (hasFS and getAsset) then return nil end
-					if not isfolder(dir) then makefolder(dir) end
-					writefile(dir .. "/wings.png", game:HttpGet(src))
-					return getAsset(dir .. "/wings.png")
-				elseif src:match("^%d+$") then
-					return "rbxassetid://" .. src
-				end
-				return src
-			end)
-			if okW and res then wings.Image = res end
-		end)
-	end
-	bind(game:GetService("RunService").RenderStepped, function()
-		local show = wingsOn and main.Visible and wings.Image ~= ""
-		wings.Visible = show
-		if not show then return end
-		local sz, pos = main.AbsoluteSize, main.AbsolutePosition
-		local w = sz.X * wingScale
-		wings.Size = UDim2.fromOffset(w, w * wingRatio)
-		wings.Position = UDim2.fromOffset(pos.X + sz.X / 2, pos.Y + sz.Y / 2)
-		wings.ImageTransparency = math.clamp(main.GroupTransparency, 0, 1)
-	end)
-
 	--// NOTIFY
 	local holder = make("Frame", { Size = UDim2.new(0, 260, 1, -20), Position = UDim2.new(1, -272, 0, 0), BackgroundTransparency = 1, Parent = gui })
 	make("UIListLayout", { Padding = UDim.new(0, 6), VerticalAlignment = Enum.VerticalAlignment.Bottom, Parent = holder })
@@ -479,7 +445,6 @@ local wingsOn = data.__wings ~= false
 		autoColor = d.__auto == true
 		accentVal.Value = manual
 		alpha = math.clamp((tonumber(d.__trans) or 0) / 100, 0, 1)
-		wingsOn = d.__wings ~= false
 		applyAlpha()
 		curW = math.clamp(tonumber(d.__w) or defW, minW, maxW)
 		curH = math.clamp(tonumber(d.__h) or defH, minH, maxH)
@@ -907,10 +872,6 @@ local wingsOn = data.__wings ~= false
 
 		--// GIAO DIỆN
 		uiT:AddSection("Hiển thị")
-		uiT:AddToggle({
-			Name = "Hiện ảnh cánh", Flag = "__wings", Default = true,
-			Callback = function(v) wingsOn = v end,
-		})
 		uiT:AddSlider({
 			Name = "Ẩn nền menu (%)", Flag = "__trans", Min = 0, Max = 100, Default = 0,
 			Callback = function(v) alpha = v / 100; applyAlpha() end,
@@ -1020,9 +981,14 @@ local wingsOn = data.__wings ~= false
 		cfgT:AddToggle({
 			Name = "Auto Load cấu hình đã chọn khi chạy", NoSave = true, Default = meta.autoload == true,
 			Callback = function(v)
-				meta.autoload = v
-				writeMeta()
-				if v and not meta.selected then Window:Notify({ Text = "Hãy chọn 1 cấu hình để tự tải lần sau." }) end
+				meta.autoload = (v == true)
+				if not writeMeta() then
+					Window:Notify({ Text = "Không ghi được file, Auto Load có thể không được lưu." })
+				elseif v and not meta.selected then
+					Window:Notify({ Text = "Auto Load BẬT - hãy chọn 1 cấu hình để tự tải lần sau." })
+				else
+					Window:Notify({ Text = "Auto Load: " .. (v and "BẬT" or "TẮT") })
+				end
 			end,
 		})
 		cfgT:AddLabel("Cấu hình hiện tại luôn tự động lưu")
