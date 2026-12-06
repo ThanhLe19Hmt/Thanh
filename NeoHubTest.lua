@@ -135,7 +135,7 @@ function NeoHub:CreateWindow(cfg)
 		return out
 	end
 
-	local data = readJson(path) or {}
+	local data = {} -- không tự đọc file nào; chỉ tải khi bật Auto Load hoặc bấm Tải
 	if meta.autoload and type(meta.selected) == "string" then
 		local d = readJson(pdir .. "/" .. meta.selected .. ".json")
 		if d then data = d end -- Auto Load file đã chọn
@@ -159,17 +159,8 @@ function NeoHub:CreateWindow(cfg)
 		data.__g = math.floor(manual.G * 255 + 0.5)
 		data.__b = math.floor(manual.B * 255 + 0.5)
 	end
-	local function writeCfg()
-		if not hasFS then return end
-		snapshot()
-		writeJson(path, data)
-	end
-	local pending = false
-	local function queueSave()
-		if pending then return end
-		pending = true
-		task.delay(0.6, function() pending = false; writeCfg() end)
-	end
+	local function writeCfg() snapshot() end -- chỉ cập nhật bộ nhớ, KHÔNG ghi file
+	local function queueSave() end -- không tự lưu; chỉ lưu khi bấm nút Lưu / Lưu đè
 
 	--// THEME (đổi màu realtime)
 	local accentVal = Instance.new("Color3Value")
@@ -1215,7 +1206,7 @@ function NeoHub:CreateWindow(cfg)
 				end
 			end,
 		})
-		cfgT:AddLabel("Cấu hình hiện tại luôn tự động lưu")
+		cfgT:AddLabel("Không tự lưu: chỉ lưu khi bạn bấm Lưu mới / Lưu đè")
 
 		--// KHÁC
 		miscT:AddSection("Menu")
