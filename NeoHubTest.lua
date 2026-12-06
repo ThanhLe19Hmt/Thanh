@@ -128,8 +128,19 @@ function NeoHub:CreateWindow(cfg)
 
 	--// BODY
 	local side = make("Frame", { Position = UDim2.fromOffset(0, 43), Size = UDim2.new(0, 140, 1, -43), BackgroundColor3 = T.Panel, Parent = main })
-	local tabList = make("ScrollingFrame", { Position = UDim2.fromOffset(8, 8), Size = UDim2.new(1, -16, 1, -16), BackgroundTransparency = 1, ScrollBarThickness = 0, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, Parent = side })
+	local tabList = make("ScrollingFrame", { Position = UDim2.fromOffset(8, 8), Size = UDim2.new(1, -16, 1, -72), BackgroundTransparency = 1, ScrollBarThickness = 0, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, Parent = side })
 	make("UIListLayout", { Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder, Parent = tabList })
+
+	local plr = Players.LocalPlayer
+	local mapName = cfg.Map or "Unknown"
+	local foot = make("Frame", { Position = UDim2.new(0, 8, 1, -56), Size = UDim2.new(1, -16, 0, 48), BackgroundColor3 = T.Item, Parent = side })
+	corner(foot, 10)
+	stroke(foot, T.Hover, 1, 0.3)
+	local footAv = make("ImageLabel", { Size = UDim2.fromOffset(34, 34), Position = UDim2.fromOffset(7, 7), BackgroundColor3 = T.Hover, Parent = foot })
+	corner(footAv, 17)
+	stroke(footAv, T.Accent, 1.5, 0.2)
+	make("TextLabel", { Text = plr.DisplayName, Font = Enum.Font.GothamBold, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Position = UDim2.fromOffset(48, 8), Size = UDim2.new(1, -54, 0, 16), Parent = foot })
+	make("TextLabel", { Text = mapName, TextColor3 = T.Accent, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Position = UDim2.fromOffset(48, 25), Size = UDim2.new(1, -54, 0, 14), Parent = foot })
 	local content = make("Frame", { Position = UDim2.fromOffset(148, 51), Size = UDim2.new(1, -156, 1, -59), BackgroundTransparency = 1, ClipsDescendants = true, Parent = main })
 
 	--// ICON (khi ẩn menu)
@@ -395,7 +406,49 @@ function NeoHub:CreateWindow(cfg)
 	function Window:Toggle() setOpen(not open) end
 	function Window:Destroy() gui:Destroy() end
 
-	setOpen(true)
+	--// SPLASH (màn hình load: icon, map, avatar, tên)
+	local splash = make("CanvasGroup", { Size = UDim2.fromOffset(300, 232), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), BackgroundColor3 = T.BG, GroupTransparency = 1, Parent = gui })
+	corner(splash, 14)
+	local sScale = make("UIScale", { Scale = 0.9, Parent = splash })
+	grad(stroke(splash, T.Accent, 1.2, 0.35), T.Accent2, T.Accent, 45)
+	make("ImageLabel", { Image = icon, BackgroundTransparency = 1, ScaleType = Enum.ScaleType.Fit, Size = UDim2.fromOffset(72, 72), AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 18), Parent = splash })
+	local sTitle = make("TextLabel", { Text = title, Font = Enum.Font.GothamBlack, TextSize = 24, TextColor3 = Color3.new(1, 1, 1), Position = UDim2.fromOffset(0, 94), Size = UDim2.new(1, 0, 0, 28), Parent = splash })
+	grad(sTitle, T.Accent2, T.Accent, 0)
+	make("TextLabel", { Text = "Map: " .. mapName, TextColor3 = T.Sub, Position = UDim2.fromOffset(0, 122), Size = UDim2.new(1, 0, 0, 18), Parent = splash })
+	local spAv = make("ImageLabel", { Size = UDim2.fromOffset(40, 40), Position = UDim2.fromOffset(24, 154), BackgroundColor3 = T.Hover, Parent = splash })
+	corner(spAv, 20)
+	stroke(spAv, T.Accent, 1.5, 0.2)
+	make("TextLabel", { Text = plr.DisplayName, Font = Enum.Font.GothamBold, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Position = UDim2.fromOffset(72, 156), Size = UDim2.new(1, -96, 0, 18), Parent = splash })
+	local status = make("TextLabel", { Text = "Đang tải...", TextColor3 = T.Sub, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(72, 175), Size = UDim2.new(1, -96, 0, 14), Parent = splash })
+	local spBar = make("Frame", { Position = UDim2.fromOffset(24, 208), Size = UDim2.new(1, -48, 0, 5), BackgroundColor3 = T.Track, Parent = splash })
+	corner(spBar, 3)
+	local spFill = make("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = Color3.new(1, 1, 1), Parent = spBar })
+	corner(spFill, 3)
+	grad(spFill, T.Accent, T.Accent2, 0)
+
+	task.spawn(function()
+		local okA, img = pcall(Players.GetUserThumbnailAsync, Players, plr.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size100x100)
+		if okA and img then footAv.Image = img; spAv.Image = img end
+	end)
+
+	tw(splash, MED, { GroupTransparency = 0 })
+	tw(sScale, MED, { Scale = 1 })
+	tw(spFill, TweenInfo.new(1.3, Enum.EasingStyle.Quint, Enum.EasingDirection.InOut), { Size = UDim2.fromScale(1, 1) })
+	task.delay(1.4, function()
+		if not gui.Parent then return end
+		status.Text = "Sẵn sàng!"
+		status.TextColor3 = T.Accent
+	end)
+	task.delay(1.8, function()
+		if not gui.Parent then return end
+		tw(splash, FAST, { GroupTransparency = 1 })
+		tw(sScale, FAST, { Scale = 1.08 })
+		task.delay(0.2, function()
+			splash:Destroy()
+			if gui.Parent then setOpen(true) end
+		end)
+	end)
+
 	return Window
 end
 
