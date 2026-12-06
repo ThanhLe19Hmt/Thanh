@@ -470,6 +470,7 @@ function NeoHub:CreateWindow(cfg)
 
 	--// TABS
 	local tabs, current = {}, nil
+	local searchIndex = {}
 
 	local function select(t)
 		if current == t then return end
@@ -486,8 +487,178 @@ function NeoHub:CreateWindow(cfg)
 		tw(t.ind, MED, { Size = UDim2.fromOffset(3, 18) })
 	end
 
+	--// THỨ TỰ (nhớ lại lần sau) + KÉO SẮP XẾP
+	local function orderOf(saved, nm, fallback)
+		if type(saved) == "table" then
+			for i, v in ipairs(saved) do
+				if v == nm then return i end
+			end
+		end
+		return 1000 + fallback
+	end
+
+	local function enableReorder(it, list, vertical, onDone)
+		local btn = it.btn
+		local pressed, dragging, startPos, t0, ghost, baseAbs, sz = false, false, nil, 0, nil, nil, nil
+		bind(btn.InputBegan, function(i)
+			if isPress(i) then pressed, dragging, startPos, t0 = true, false, i.Position, os.clock() end
+		end)
+		bind(UIS.InputChanged, function(i)
+			if not (pressed and isMove(i)) then return end
+			local d = i.Position - startPos
+			if not dragging then
+				if (vertical and math.abs(d.Y) or math.abs(d.X)) < 8 then return end
+				if i.UserInputType == Enum.UserInputType.Touch and os.clock() - t0 < 0.25 then pressed = false; return end -- cảm ứng: giữ 0.25s mới kéo
+				dragging = true
+				table.sort(list, function(a, b) return a.btn.LayoutOrder < b.btn.LayoutOrder end)
+				baseAbs, sz = btn.AbsolutePosition, btn.AbsoluteSize
+				ghost = btn:Clone()
+				ghost.AutomaticSize = Enum.AutomaticSize.None
+				ghost.Size = UDim2.fromOffset(sz.X, sz.Y)
+				ghost.Position = UDim2.fromOffset(baseAbs.X, baseAbs.Y)
+				ghost.BackgroundColor3 = T.Hover
+				ghost.BackgroundTransparency = 0.05
+				ghost.TextColor3 = T.Text
+				ghost.ZIndex = 50
+				stroke(ghost, T.Accent, 1.2, 0.2)
+				ghost.Parent = gui
+				btn.TextTransparency = 0.75
+			end
+			local nx = vertical and baseAbs.X or (baseAbs.X + d.X)
+			local ny = vertical and (baseAbs.Y + d.Y) or baseAbs.Y
+			tw(ghost, DRAG, { Position = UDim2.fromOffset(nx, ny) })
+			local c = vertical and (ny + sz.Y / 2) or (nx + sz.X / 2)
+			local idx = 1
+			for _, o in ipairs(list) do
+				if o ~= it then
+					local p, z = o.btn.AbsolutePosition, o.btn.AbsoluteSize
+					local oc = vertical and (p.Y + z.Y / 2) or (p.X + z.X / 2)
+					if oc < c then idx += 1 end
+				end
+			end
+			local cur = table.find(list, it)
+			if cur and cur ~= idx then
+				table.remove(list, cur)
+				table.insert(list, idx, it)
+				for k, o in ipairs(list) do o.btn.LayoutOrder = k end
+			end
+		end)
+		bind(UIS.InputEnded, function(i)
+			if not (pressed and isPress(i)) then return end
+			pressed = false
+			if dragging then
+				dragging = false
+				if ghost then ghost:Destroy(); ghost = nil end
+				btn.TextTransparency = 0
+				it.suppress = true
+				task.delay(0.2, function() it.suppress = false end)
+				if onDone then onDone() end
+			end
+		end)
+	end
+
+	--// TÌM KIẾM (gõ là gợi ý ngay; bấm kết quả để nhảy tới tính năng)
+	do
+		local sBox = make("TextBox", {
+			Text = "", PlaceholderText = "🔎 Tìm tính năng...", PlaceholderColor3 = T.Sub, ClearTextOnFocus = false,
+			TextColor3 = T.Text, Font = Enum.Font.GothamMedium, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left,
+			BackgroundColor3 = T.Item, Position = UDim2.fromOffset(158, 8), Size = UDim2.new(1, -240, 0, 26), Parent = top,
+		})
+		corner(sBox, 8)
+		make("UIPadding", { PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10), Parent = sBox })
+		local sst = stroke(sBox, T.Accent, 1, 1)
+		tint(sst, "Color")
+
+		local sRes = bg(make("ScrollingFrame", {
+			Position = UDim2.fromOffset(148, 48), Size = UDim2.new(1, -156, 0, 0), BackgroundColor3 = T.Panel,
+			ScrollBarThickness = 2, ScrollBarImageColor3 = T.Accent, CanvasSize = UDim2.new(),
+			AutomaticCanvasSize = Enum.AutomaticSize.Y, Visible = false, ZIndex = 20, ClipsDescendants = true, Parent = main,
+		}))
+		corner(sRes, 10)
+		tint(stroke(sRes, T.Accent, 1, 0.4), "Color")
+		tint(sRes, "ScrollBarImageColor3")
+		make("UIListLayout", { Padding = UDim.new(0, 2), SortOrder = Enum.SortOrder.LayoutOrder, Parent = sRes })
+		make("UIPadding", { PaddingTop = UDim.new(0, 5), PaddingBottom = UDim.new(0, 5), PaddingLeft = UDim.new(0, 5), PaddingRight = UDim.new(0, 7), Parent = sRes })
+
+		local rows, firstHit = {}, nil
+		local function hideRes()
+			sRes.Visible = false
+			sRes.Size = UDim2.new(1, -156, 0, 0)
+		end
+
+		local function goTo(e)
+			sBox.Text = ""
+			sBox:ReleaseFocus()
+			hideRes()
+			select(e.tab)
+			if e.sub then e.sub.pick() end
+			if e.frame then
+				task.delay(0.12, function()
+					local pg = e.frame.Parent
+					if pg and pg:IsA("ScrollingFrame") then
+						local y = e.frame.AbsolutePosition.Y - pg.AbsolutePosition.Y + pg.CanvasPosition.Y - 6
+						tw(pg, MED, { CanvasPosition = Vector2.new(0, math.max(y, 0)) })
+					end
+					e.frame.BackgroundColor3 = T.Accent
+					tw(e.frame, TweenInfo.new(0.9, Enum.EasingStyle.Quint), { BackgroundColor3 = T.Item })
+				end)
+			end
+		end
+
+		local function updateRes()
+			for _, r in ipairs(rows) do r:Destroy() end
+			rows, firstHit = {}, nil
+			local q = string.lower(sBox.Text)
+			q = q:gsub("^%s+", "")
+			q = q:gsub("%s+$", "")
+			if q == "" then hideRes(); return end
+			local hits = {}
+			for _, e in ipairs(searchIndex) do
+				local pos = string.find(string.lower(e.name), q, 1, true)
+				local inPath = (not pos) and string.find(string.lower(e.path), q, 1, true)
+				if pos or inPath then hits[#hits + 1] = { e = e, rank = pos and (pos == 1 and 0 or 1) or 2 } end
+			end
+			table.sort(hits, function(a, b)
+				if a.rank ~= b.rank then return a.rank < b.rank end
+				return a.e.name < b.e.name
+			end)
+			local n = math.min(#hits, 40)
+			if n == 0 then
+				local r = make("TextLabel", { Text = "Không tìm thấy", TextColor3 = T.Sub, Size = UDim2.new(1, 0, 0, 32), Parent = sRes })
+				rows[1] = r
+				n = 1
+			end
+			for i = 1, #hits do
+				if i > 40 then break end
+				local e = hits[i].e
+				if i == 1 then firstHit = e end
+				local r = make("TextButton", { BackgroundColor3 = T.Item, Size = UDim2.new(1, 0, 0, 32), LayoutOrder = i, Parent = sRes })
+				corner(r, 7)
+				make("TextLabel", { Text = e.name, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Position = UDim2.fromOffset(10, 0), Size = UDim2.new(0.6, -10, 1, 0), Parent = r })
+				make("TextLabel", { Text = e.path, TextColor3 = T.Sub, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Right, TextTruncate = Enum.TextTruncate.AtEnd, Position = UDim2.new(0.6, 0, 0, 0), Size = UDim2.new(0.4, -10, 1, 0), Parent = r })
+				bind(r.MouseEnter, function() tw(r, FAST, { BackgroundColor3 = T.Hover }) end)
+				bind(r.MouseLeave, function() tw(r, FAST, { BackgroundColor3 = T.Item }) end)
+				bind(r.MouseButton1Click, function() goTo(e) end)
+				rows[#rows + 1] = r
+			end
+			sRes.Visible = true
+			sRes.CanvasPosition = Vector2.zero
+			tw(sRes, FAST, { Size = UDim2.new(1, -156, 0, math.min(n * 34 + 10, 204)) })
+		end
+
+		bind(sBox:GetPropertyChangedSignal("Text"), updateRes)
+		bind(sBox.Focused, function() tw(sst, FAST, { Transparency = 0.2 }); updateRes() end)
+		bind(sBox.FocusLost, function(enter)
+			tw(sst, FAST, { Transparency = 1 })
+			if enter and firstHit then goTo(firstHit); return end
+			task.delay(0.25, function()
+				if sBox.Parent and not sBox:IsFocused() then hideRes() end
+			end)
+		end)
+	end
+
 	function Window:CreateTab(name)
-		local btn = make("TextButton", { Text = name, TextColor3 = T.Sub, TextXAlignment = Enum.TextXAlignment.Left, Font = Enum.Font.GothamBold, Size = UDim2.new(1, 0, 0, 34), BackgroundColor3 = T.Hover, BackgroundTransparency = 1, LayoutOrder = #tabs, Parent = tabList })
+		local btn = make("TextButton", { Text = name, TextColor3 = T.Sub, TextXAlignment = Enum.TextXAlignment.Left, Font = Enum.Font.GothamBold, Size = UDim2.new(1, 0, 0, 34), BackgroundColor3 = T.Hover, BackgroundTransparency = 1, LayoutOrder = orderOf(data.__tabOrder, name, #tabs), Parent = tabList })
 		corner(btn, 8)
 		make("UIPadding", { PaddingLeft = UDim.new(0, 16), Parent = btn })
 		local ind = make("Frame", { Size = UDim2.fromOffset(3, 0), AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, -12, 0.5, 0), BackgroundColor3 = T.Accent, Parent = btn })
@@ -500,20 +671,29 @@ function NeoHub:CreateWindow(cfg)
 		make("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder, Parent = page })
 		make("UIPadding", { PaddingRight = UDim.new(0, 6), PaddingBottom = UDim.new(0, 24), Parent = page })
 
-		local t = { btn = btn, ind = ind, page = root }
+		local t = { btn = btn, ind = ind, page = root, name = name, subs = {} }
 		tabs[#tabs + 1] = t
-		bind(btn.MouseButton1Click, function() select(t) end)
+		bind(btn.MouseButton1Click, function() if not t.suppress then select(t) end end)
+		enableReorder(t, tabs, true, function()
+			local names = {}
+			for _, o in ipairs(tabs) do names[#names + 1] = o.name end
+			data.__tabOrder = names
+			queueSave()
+		end)
+		searchIndex[#searchIndex + 1] = { name = name, path = "Mục chính", tab = t }
 		bind(btn.MouseEnter, function() if current ~= t then tw(btn, FAST, { BackgroundTransparency = 0.6 }) end end)
 		bind(btn.MouseLeave, function() if current ~= t then tw(btn, FAST, { BackgroundTransparency = 1 }) end end)
 		if #tabs == 1 then select(t) end
 
 		local Tab = {}
 		local curPage, curPrefix = page, name
+		local ctxSub, ctxPath = nil, name
 
-		local function item(h)
+		local function item(h, nm)
 			local f = bg(make("Frame", { Size = UDim2.new(1, 0, 0, h), BackgroundColor3 = T.Item, ClipsDescendants = true, Parent = curPage }))
 			corner(f, 8)
 			stroke(f, T.Hover, 1, 0.3)
+			if nm then searchIndex[#searchIndex + 1] = { name = tostring(nm), path = ctxPath, tab = t, sub = ctxSub, frame = f } end
 			return f
 		end
 		local function hoverFx(f, hit)
@@ -540,7 +720,7 @@ function NeoHub:CreateWindow(cfg)
 		end
 
 		function Tab:AddButton(o)
-			local f = item(38)
+			local f = item(38, o.Name or "Button")
 			label(f, o.Name or "Button")
 			tint(make("TextLabel", { Text = "›", TextSize = 20, Position = UDim2.new(1, -28, 0, 0), Size = UDim2.fromOffset(20, 38), Parent = f }), "TextColor3")
 			local hit = make("TextButton", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Parent = f })
@@ -560,6 +740,7 @@ function NeoHub:CreateWindow(cfg)
 			local out = {}
 			for i, bo in ipairs(list) do
 				local style = bo.Style
+				searchIndex[#searchIndex + 1] = { name = tostring(bo.Name or "Button"), path = ctxPath, tab = t, sub = ctxSub, frame = row }
 				local b = make("TextButton", {
 					Text = bo.Name or "Button", Font = Enum.Font.GothamBold, TextSize = 12, TextTruncate = Enum.TextTruncate.AtEnd,
 					BackgroundColor3 = style == "Danger" and Color3.fromRGB(200, 40, 60) or (style == "Accent" and T.Accent or T.Item),
@@ -595,7 +776,7 @@ function NeoHub:CreateWindow(cfg)
 			if not o.NoSave then state = data[flag] end
 			if state == nil then state = o.Default or false end
 			state = state == true
-			local f = item(38)
+			local f = item(38, o.Name or "Toggle")
 			label(f, o.Name or "Toggle", 70)
 			local track = make("Frame", { Size = UDim2.fromOffset(38, 20), Position = UDim2.new(1, -50, 0.5, -10), BackgroundColor3 = T.Track, Parent = f })
 			corner(track, 10)
@@ -627,7 +808,7 @@ function NeoHub:CreateWindow(cfg)
 			local val = (not o.NoSave) and tonumber(data[flag]) or nil
 			if val == nil then val = o.Default or min end
 			val = math.clamp(val, min, max)
-			local f = item(54)
+			local f = item(54, o.Name or "Slider")
 			label(f, o.Name or "Slider", 90).Size = UDim2.new(1, -90, 0, 30)
 			local vl = make("TextLabel", { Text = tostring(val), Font = Enum.Font.GothamBold, TextXAlignment = Enum.TextXAlignment.Right, Position = UDim2.new(1, -72, 0, 0), Size = UDim2.fromOffset(60, 30), Parent = f })
 			tint(vl, "TextColor3")
@@ -669,7 +850,8 @@ function NeoHub:CreateWindow(cfg)
 			if sel == nil then sel = o.Default end
 			if sel ~= nil and not table.find(opts, sel) then sel = nil end
 			local isOpen = false
-			local f = item(38)
+			local visCount = #opts
+			local f = item(38, o.Name or "Dropdown")
 			f.ClipsDescendants = true
 			label(f, o.Name or "Dropdown", 130)
 			local selLbl = make("TextLabel", { Text = tostring(sel or "..."), TextXAlignment = Enum.TextXAlignment.Right, TextTruncate = Enum.TextTruncate.AtEnd, Position = UDim2.new(1, -168, 0, 0), Size = UDim2.fromOffset(140, 38), Parent = f })
@@ -677,21 +859,53 @@ function NeoHub:CreateWindow(cfg)
 			local arrow = make("TextLabel", { Text = "▾", TextSize = 14, TextColor3 = T.Sub, Position = UDim2.new(1, -26, 0, 0), Size = UDim2.fromOffset(18, 38), Parent = f })
 			local hit = make("TextButton", { Size = UDim2.new(1, 0, 0, 38), BackgroundTransparency = 1, Parent = f })
 			hoverFx(f, hit)
-			local list = make("Frame", { Position = UDim2.fromOffset(0, 38), Size = UDim2.new(1, 0, 1, -38), BackgroundTransparency = 1, Parent = f })
-			make("UIListLayout", { Padding = UDim.new(0, 4), Parent = list })
-			make("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8), PaddingBottom = UDim.new(0, 6), Parent = list })
+
+			-- ô tìm trong danh sách
+			local box = make("TextBox", {
+				Text = "", PlaceholderText = "🔎 Tìm...", PlaceholderColor3 = T.Sub, ClearTextOnFocus = false,
+				TextColor3 = T.Text, Font = Enum.Font.GothamMedium, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left,
+				BackgroundColor3 = T.Hover, Position = UDim2.fromOffset(8, 42), Size = UDim2.new(1, -16, 0, 26), Parent = f,
+			})
+			corner(box, 6)
+			make("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8), Parent = box })
+			local bst = stroke(box, T.Accent, 1, 1)
+			tint(bst, "Color")
+			bind(box.Focused, function() tw(bst, FAST, { Transparency = 0.2 }) end)
+			bind(box.FocusLost, function() tw(bst, FAST, { Transparency = 1 }) end)
+
+			local list = make("ScrollingFrame", { Position = UDim2.fromOffset(0, 74), Size = UDim2.new(1, 0, 1, -74), BackgroundTransparency = 1, ScrollBarThickness = 2, ScrollBarImageColor3 = T.Accent, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, Parent = f })
+			tint(list, "ScrollBarImageColor3")
+			make("UIListLayout", { Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder, Parent = list })
+			make("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8), PaddingBottom = UDim.new(0, 4), Parent = list })
+			local noRes = make("TextLabel", { Text = "Không tìm thấy", TextColor3 = T.Sub, TextSize = 12, Position = UDim2.fromOffset(0, 74), Size = UDim2.new(1, 0, 0, 26), Visible = false, Parent = f })
+
 			local btns = {}
 			local function refresh()
 				selLbl.Text = tostring(sel or "...")
 				for n, b in pairs(btns) do b.TextColor3 = (n == sel) and T.Accent or T.Text end
 			end
 			themed(function() refresh() end)
-			local function openH() return isOpen and (38 + #opts * 30 + 6) or 38 end
+			local function openH()
+				return isOpen and (74 + math.max(math.min(visCount, 6), 1) * 30 + 4) or 38
+			end
+			local function applyFilter()
+				local q = string.lower(box.Text)
+				visCount = 0
+				for n, b in pairs(btns) do
+					local show = q == "" or string.find(string.lower(tostring(n)), q, 1, true) ~= nil
+					b.Visible = show
+					if show then visCount += 1 end
+				end
+				noRes.Visible = visCount == 0
+				list.CanvasPosition = Vector2.zero
+				if isOpen then tw(f, MED, { Size = UDim2.new(1, 0, 0, openH()) }) end
+			end
+			bind(box:GetPropertyChangedSignal("Text"), applyFilter)
 			local function build()
 				for _, b in pairs(btns) do b:Destroy() end
 				btns = {}
-				for _, n in ipairs(opts) do
-					local b = make("TextButton", { Text = tostring(n), BackgroundColor3 = T.Hover, BackgroundTransparency = 0.4, Size = UDim2.new(1, 0, 0, 26), Parent = list })
+				for idx, n in ipairs(opts) do
+					local b = make("TextButton", { Text = tostring(n), LayoutOrder = idx, BackgroundColor3 = T.Hover, BackgroundTransparency = 0.4, Size = UDim2.new(1, 0, 0, 26), Parent = list })
 					corner(b, 6)
 					btns[n] = b
 					bind(b.MouseEnter, function() tw(b, FAST, { BackgroundTransparency = 0 }) end)
@@ -702,11 +916,13 @@ function NeoHub:CreateWindow(cfg)
 						isOpen = false
 						tw(f, MED, { Size = UDim2.new(1, 0, 0, 38) })
 						tw(arrow, MED, { Rotation = 0 })
+						box.Text = ""
 						if not o.NoSave then data[flag] = n; queueSave() end
 						if o.Callback then task.spawn(o.Callback, n) end
 					end)
 				end
 				refresh()
+				applyFilter()
 			end
 			bind(hit.MouseButton1Click, function()
 				isOpen = not isOpen
@@ -730,7 +946,6 @@ function NeoHub:CreateWindow(cfg)
 					if newSel == nil and sel ~= nil and table.find(opts, sel) then newSel = sel end
 					sel = newSel
 					build()
-					if isOpen then tw(f, MED, { Size = UDim2.new(1, 0, 0, openH()) }) end
 				end,
 			}
 			if not o.NoSave then reg[flag] = comp end
@@ -738,7 +953,7 @@ function NeoHub:CreateWindow(cfg)
 		end
 
 		function Tab:AddTextbox(o)
-			local f = item(38)
+			local f = item(38, o.Name or "Textbox")
 			label(f, o.Name or "Textbox", 180)
 			local box = make("TextBox", {
 				Text = o.Default or "", PlaceholderText = o.Placeholder or "...", PlaceholderColor3 = T.Sub,
@@ -759,7 +974,7 @@ function NeoHub:CreateWindow(cfg)
 		end
 
 		function Tab:AddPalette(o)
-			local f = item(64)
+			local f = item(64, o.Name or "Màu")
 			label(f, o.Name or "Màu").Size = UDim2.new(1, -24, 0, 30)
 			local row = make("Frame", { Position = UDim2.fromOffset(12, 32), Size = UDim2.new(1, -24, 0, 26), BackgroundTransparency = 1, Parent = f })
 			make("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 8), Parent = row })
@@ -797,16 +1012,25 @@ function NeoHub:CreateWindow(cfg)
 				subBar = make("ScrollingFrame", { Size = UDim2.new(1, 0, 0, 30), BackgroundTransparency = 1, ScrollBarThickness = 0, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.X, ScrollingDirection = Enum.ScrollingDirection.X, Parent = root })
 				make("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder, Parent = subBar })
 			end
-			local sbtn = make("TextButton", { Text = subName, Font = Enum.Font.GothamBold, TextSize = 12, TextColor3 = T.Sub, BackgroundColor3 = T.Item, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.new(0, 0, 1, 0), Parent = subBar })
+			local sbtn = make("TextButton", { Text = subName, Font = Enum.Font.GothamBold, TextSize = 12, TextColor3 = T.Sub, BackgroundColor3 = T.Item, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.new(0, 0, 1, 0), LayoutOrder = orderOf(data["__sub:" .. name], subName, #t.subs), Parent = subBar })
 			corner(sbtn, 8)
 			make("UIPadding", { PaddingLeft = UDim.new(0, 14), PaddingRight = UDim.new(0, 14), Parent = sbtn })
 			local spage = make("ScrollingFrame", { Position = UDim2.fromOffset(0, 36), Size = UDim2.new(1, 0, 1, -36), BackgroundTransparency = 1, ScrollBarThickness = 2, ScrollBarImageColor3 = T.Accent, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, Visible = false, Parent = root })
 			tint(spage, "ScrollBarImageColor3")
 			make("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder, Parent = spage })
 			make("UIPadding", { PaddingRight = UDim.new(0, 6), PaddingBottom = UDim.new(0, 24), Parent = spage })
-			local sb = { btn = sbtn, page = spage }
+			local sb = { btn = sbtn, page = spage, name = subName }
+			sb.pick = function() selectSub(sb) end
+			t.subs[#t.subs + 1] = sb
+			searchIndex[#searchIndex + 1] = { name = subName, path = "Mục con · " .. name, tab = t, sub = sb }
 			themed(function(a) if curSub == sb then sbtn.BackgroundColor3 = a end end)
-			bind(sbtn.MouseButton1Click, function() selectSub(sb) end)
+			bind(sbtn.MouseButton1Click, function() if not sb.suppress then selectSub(sb) end end)
+			enableReorder(sb, t.subs, false, function()
+				local names = {}
+				for _, o in ipairs(t.subs) do names[#names + 1] = o.name end
+				data["__sub:" .. name] = names
+				queueSave()
+			end)
 			bind(sbtn.MouseEnter, function() if curSub ~= sb then tw(sbtn, FAST, { BackgroundColor3 = T.Hover }) end end)
 			bind(sbtn.MouseLeave, function() if curSub ~= sb then tw(sbtn, FAST, { BackgroundColor3 = T.Item }) end end)
 			if not curSub then selectSub(sb) end
@@ -816,10 +1040,10 @@ function NeoHub:CreateWindow(cfg)
 				local fn = Tab[k]
 				if k == "CreateSubTab" or type(fn) ~= "function" then return nil end
 				return function(_, ...)
-					local op, opf = curPage, curPrefix
-					curPage, curPrefix = spage, prefix
+					local op, opf, os_, opath = curPage, curPrefix, ctxSub, ctxPath
+					curPage, curPrefix, ctxSub, ctxPath = spage, prefix, sb, name .. " › " .. subName
 					local r = table.pack(pcall(fn, Tab, ...))
-					curPage, curPrefix = op, opf
+					curPage, curPrefix, ctxSub, ctxPath = op, opf, os_, opath
 					if not r[1] then error(r[2], 0) end
 					return table.unpack(r, 2, r.n)
 				end
