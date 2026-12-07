@@ -1,4 +1,4 @@
---// NeoHub UI Library v1.1 | Đen + Xanh | 1 file, không phụ thuộc HTTP
+--// NeoHub UI Library v1.2 (+ MarvenRizLib API) | Đen + Xanh | 1 file, không phụ thuộc HTTP
 local TS = game:GetService("TweenService")
 local UIS = game:GetService("UserInputService")
 local Players = game:GetService("Players")
@@ -888,6 +888,7 @@ function NeoHub:CreateWindow(cfg)
 		if #tabs == 1 then select(t) end
 
 		local Tab = {}
+		function Tab:Select() select(t) end
 		local curPage, curPrefix = page, name
 		local ctxSub, ctxPath = nil, name
 
@@ -1075,8 +1076,16 @@ function NeoHub:CreateWindow(cfg)
 			local opts = o.Options or {}
 			local sel
 			if not o.NoSave then sel = data[flag] end
-			if sel == nil then sel = o.Default end
-			if sel ~= nil and not table.find(opts, sel) then sel = nil end
+			local multi = o.Multi == true
+			if multi then
+				if type(sel) ~= "table" then sel = type(o.Default) == "table" and table.clone(o.Default) or {} end
+				local kept = {}
+				for _, v in ipairs(sel) do if table.find(opts, v) then kept[#kept + 1] = v end end
+				sel = kept
+			else
+				if sel == nil then sel = o.Default end
+				if sel ~= nil and not table.find(opts, sel) then sel = nil end
+			end
 			local isOpen = false
 			local visCount = #opts
 			local f = item(38, o.Name or "Dropdown", o)
@@ -1108,9 +1117,10 @@ function NeoHub:CreateWindow(cfg)
 			local noRes = make("TextLabel", { Text = "Không tìm thấy", TextColor3 = T.Sub, TextSize = 12, Position = UDim2.fromOffset(0, 74), Size = UDim2.new(1, 0, 0, 26), Visible = false, Parent = f })
 
 			local btns = {}
+			local function isSel(n) if multi then return table.find(sel, n) ~= nil end return n == sel end
 			local function refresh()
-				selLbl.Text = tostring(sel or "...")
-				for n, b in pairs(btns) do b.TextColor3 = (n == sel) and readable(T.Accent) or T.Text end
+				if multi then selLbl.Text = #sel > 0 and table.concat(sel, ", ") or "..." else selLbl.Text = tostring(sel or "...") end
+				for n, b in pairs(btns) do b.TextColor3 = isSel(n) and readable(T.Accent) or T.Text end
 			end
 			themed(function() refresh() end)
 			local function openH()
@@ -1139,6 +1149,15 @@ function NeoHub:CreateWindow(cfg)
 					bind(b.MouseEnter, function() tw(b, FAST, { BackgroundTransparency = 0 }) end)
 					bind(b.MouseLeave, function() tw(b, FAST, { BackgroundTransparency = 0.4 }) end)
 					bind(b.MouseButton1Click, function()
+						if multi then
+							local at = table.find(sel, n)
+							if at then table.remove(sel, at) else table.insert(sel, n) end
+							refresh()
+							local copy = table.clone(sel)
+							if not o.NoSave then data[flag] = copy; queueSave() end
+							if o.Callback then task.spawn(o.Callback, copy) end
+							return
+						end
 						sel = n
 						refresh()
 						isOpen = false
@@ -1161,7 +1180,7 @@ function NeoHub:CreateWindow(cfg)
 			if sel ~= nil and o.Callback and not o.NoSave then task.spawn(o.Callback, sel) end
 			local comp = {
 				Set = function(_, v, silent)
-					sel = v
+					if multi then sel = type(v) == "table" and table.clone(v) or {} else sel = v end
 					refresh()
 					if not silent then
 						if not o.NoSave then data[flag] = v; queueSave() end
@@ -1171,6 +1190,13 @@ function NeoHub:CreateWindow(cfg)
 				Get = function() return sel end,
 				Refresh = function(_, newOpts, newSel)
 					opts = newOpts or {}
+					if multi then
+						local kept = {}
+						for _, v in ipairs(type(newSel) == "table" and newSel or sel) do if table.find(opts, v) then kept[#kept + 1] = v end end
+						sel = kept
+						build()
+						return
+					end
 					if newSel == nil and sel ~= nil and table.find(opts, sel) then newSel = sel end
 					sel = newSel
 					build()
@@ -1289,7 +1315,7 @@ function NeoHub:CreateWindow(cfg)
 			local function fit() f.Size = UDim2.new(1, 0, 0, top + math.max(body.TextBounds.Y, 14) + 10) end
 			bind(body:GetPropertyChangedSignal("TextBounds"), fit)
 			fit()
-			return { Set = function(_, txt) body.Text = tostring(txt) end }
+			return { Frame = f, Body = body, Set = function(_, txt) body.Text = tostring(txt) end }
 		end
 
 		function Tab:AddKeybind(o)
@@ -1648,6 +1674,9 @@ function NeoHub:CreateWindow(cfg)
 		return tab
 	end
 
+	function Window:SetAccent(c) setColor(c) end
+	function Window:SetTransparency(v) alpha = math.clamp(tonumber(v) or 0, 0, 0.95); applyAlpha() end
+	function Window:IsAlive() return gui.Parent ~= nil end
 	function Window:Toggle() setOpen(not open) end
 	function Window:Destroy() gui:Destroy() end
 
@@ -1661,4 +1690,703 @@ function NeoHub:CreateWindow(cfg)
 	return Window
 end
 
-return NeoHub
+--// ============================================================================
+--// MARVENRIZLIB COMPAT LAYER
+--// Giữ nguyên API MarvenRizLib (CreateWindow / CreateTab / CreatePage / CreateSection /
+--// Button, Toggle, Slider, Dropdown, Textbox, ColorPicker, Paragraph, CopyButton, ConfigManager,
+--// Library:Notify, Library.SaveManager, SetTheme...) chạy trên giao diện NeoHub.
+--// Dùng NeoHub gốc: Library.Native:CreateWindow({...})
+--// ============================================================================
+local Library = { WhitelistedUsers = {}, Native = NeoHub }
+
+local _isfolder = isfolder or function() return true end
+local _makefolder = makefolder or function() end
+local _writefile = writefile or function() warn("File saving not supported on this executor.") end
+local _readfile = readfile or function() return "{}" end
+local _listfiles = listfiles or function() return {} end
+local _delfile = delfile or function() warn("File deletion not supported.") end
+
+local function SafeCopyToClipboard(text)
+	text = tostring(text or "")
+	if setclipboard then setclipboard(text)
+	elseif toclipboard then toclipboard(text)
+	else warn("Clipboard copying is not supported on your current executor.") end
+end
+
+local Themes = {
+	Red = { Accent = Color3.fromRGB(235, 50, 75), Secondary = Color3.fromRGB(110, 12, 28) },
+	Blue = { Accent = Color3.fromRGB(60, 130, 255), Secondary = Color3.fromRGB(10, 30, 90) },
+	Default = { Accent = T.Accent, Secondary = Color3.fromRGB(0, 70, 150) },
+}
+Library.Themes = Themes
+
+local BaseTheme = Themes.Default
+local AccentColor, SecondaryColor = BaseTheme.Accent, BaseTheme.Secondary
+local MenuTransparency = 0
+local ActiveWindow
+
+local function IsAutoloadFile(filepath)
+	if type(filepath) ~= "string" then return false end
+	return filepath:lower():sub(-13) == "autoload.json"
+end
+
+local function ConvertInfo(i)
+	if type(i) ~= "table" or i.Description == nil then return nil end
+	local t = tostring(i.Description)
+	if i.Example ~= nil and i.Example ~= "" then t = t .. "\n\nExample: " .. tostring(i.Example) end
+	return t
+end
+
+local function MakeStub()
+	local s
+	s = setmetatable({}, { __index = function() return function() return s end end })
+	return s
+end
+
+--// ===== Notify =====
+function Library:Notify(o)
+	o = o or {}
+	if not ActiveWindow then return end
+	ActiveWindow.Native:Notify({
+		Title = o.Title or "Notification",
+		Text = o.Description or "Information updated.",
+		Time = o.Duration or 3,
+	})
+end
+
+--// ===== SaveManager =====
+Library.SaveManager = { Folder = "MarvenRizSave", BaseFolder = "MarvenRizSave", Window = nil }
+local SaveManager = Library.SaveManager
+
+local function ResolveMapKey(mapOption)
+	if mapOption == nil then return nil end
+	local names = {}
+	if type(mapOption) == "table" then
+		for _, v in ipairs(mapOption) do table.insert(names, tostring(v)) end
+	else
+		table.insert(names, tostring(mapOption))
+	end
+	if #names == 0 then return nil end
+	table.sort(names)
+	return table.concat(names, "_")
+end
+
+function SaveManager:SetFolder(folder)
+	if folder and folder ~= "" then self.Folder = folder end
+	local built = ""
+	for segment in self.Folder:gmatch("[^/\\]+") do
+		built = (built == "") and segment or (built .. "/" .. segment)
+		if not _isfolder(built) then _makefolder(built) end
+	end
+end
+
+function SaveManager:SetMap(mapOption, baseFolder)
+	if baseFolder and baseFolder ~= "" then self.BaseFolder = baseFolder end
+	local mapKey = ResolveMapKey(mapOption)
+	self:SetFolder(mapKey and (self.BaseFolder .. "/" .. mapKey) or self.BaseFolder)
+end
+
+function SaveManager:GetConfigs()
+	if not _isfolder(self.Folder) then _makefolder(self.Folder) end
+	local list = {}
+	for _, filepath in ipairs(_listfiles(self.Folder)) do
+		local rawName = filepath:match("([^/\\]+)%.json$")
+		if rawName and not IsAutoloadFile(filepath) then table.insert(list, rawName) end
+	end
+	table.sort(list)
+	return list
+end
+
+function SaveManager:Save(name)
+	if not self.Window or name == nil or name == "" then return false end
+	if not _isfolder(self.Folder) then _makefolder(self.Folder) end
+	local payload = {}
+	for k, el in pairs(self.Window.ConfigElements) do
+		if el.Get then payload[k] = el.Get() end
+	end
+	local ok, encoded = pcall(function() return HttpService:JSONEncode(payload) end)
+	if not ok then return false end
+	_writefile(self.Folder .. "/" .. name .. ".json", encoded)
+	Library:Notify({ Title = "Config Saved", Description = "Saved [" .. name .. "] successfully.", Duration = 3 })
+	return true
+end
+
+local function ApplyConfigData(window, data, tag)
+	for k, v in pairs(data) do
+		local el = window.ConfigElements[k]
+		if el and el.Set then
+			local ok, err = pcall(function() el.Set(v) end)
+			if not ok then warn("[" .. tag .. "] Skipped key '" .. tostring(k) .. "': " .. tostring(err)) end
+		end
+	end
+end
+
+function SaveManager:Load(name)
+	if not self.Window or name == nil or name == "" then return false end
+	local path = self.Folder .. "/" .. name .. ".json"
+	local ok, data = pcall(function() return HttpService:JSONDecode(_readfile(path)) end)
+	if ok and type(data) == "table" then
+		ApplyConfigData(self.Window, data, "SaveManager:Load")
+		Library:Notify({ Title = "Config Loaded", Description = "Loaded [" .. name .. "] successfully.", Duration = 3 })
+		return true
+	end
+	return false
+end
+
+function SaveManager:GetAutoloadData()
+	local ok, raw = pcall(function() return _readfile(self.Folder .. "/autoload.json") end)
+	if ok and raw and raw ~= "" then
+		local okDecode, data = pcall(function() return HttpService:JSONDecode(raw) end)
+		if okDecode and type(data) == "table" then return data end
+	end
+	return { Enabled = false, Path = nil }
+end
+
+function SaveManager:SetAutoloadData(data)
+	if not _isfolder(self.Folder) then _makefolder(self.Folder) end
+	local ok, encoded = pcall(function() return HttpService:JSONEncode(data) end)
+	if ok then _writefile(self.Folder .. "/autoload.json", encoded) end
+end
+
+function SaveManager:Delete(name)
+	if name == nil or name == "" then return end
+	pcall(function() _delfile(self.Folder .. "/" .. name .. ".json") end)
+	local data = self:GetAutoloadData()
+	if data.Path == (self.Folder .. "/" .. name .. ".json") then
+		data.Path = nil
+		data.Enabled = false
+		self:SetAutoloadData(data)
+	end
+end
+
+function SaveManager:GetAutoloadPath() return self:GetAutoloadData().Path end
+function SaveManager:IsAutoloadEnabled() return self:GetAutoloadData().Enabled == true end
+
+function SaveManager:SetAutoloadConfig(name)
+	local data = self:GetAutoloadData()
+	data.Path = (name and name ~= "") and (self.Folder .. "/" .. name .. ".json") or nil
+	self:SetAutoloadData(data)
+end
+
+function SaveManager:SetAutoloadEnabled(enabled)
+	local data = self:GetAutoloadData()
+	data.Enabled = enabled and true or false
+	self:SetAutoloadData(data)
+end
+
+function SaveManager:LoadAutoloadConfig()
+	if not self.Window then return false end
+	local data = self:GetAutoloadData()
+	if not data.Enabled or not data.Path then return false end
+	local ok, fdata = pcall(function() return HttpService:JSONDecode(_readfile(data.Path)) end)
+	if ok and type(fdata) == "table" then
+		ApplyConfigData(self.Window, fdata, "SaveManager:LoadAutoloadConfig")
+		Library:Notify({ Title = "Autoload", Description = "Configuration loaded automatically.", Duration = 3 })
+		return true
+	end
+	return false
+end
+
+--// ===== Theme (lưu theme.json giống MarvenRizLib) =====
+local function ThemeFile() return SaveManager.BaseFolder .. "/theme.json" end
+
+local themeToken = 0
+local function SaveThemeFile()
+	themeToken = themeToken + 1
+	local token = themeToken
+	task.delay(0.6, function()
+		if token ~= themeToken then return end
+		pcall(function()
+			local base = SaveManager.BaseFolder
+			if not _isfolder(base) then _makefolder(base) end
+			_writefile(ThemeFile(), HttpService:JSONEncode({
+				Accent = AccentColor:ToHex(),
+				Secondary = SecondaryColor:ToHex(),
+				Transparency = MenuTransparency,
+			}))
+		end)
+	end)
+end
+
+local function LoadSavedTheme()
+	local ok, raw = pcall(function() return _readfile(ThemeFile()) end)
+	if not ok or type(raw) ~= "string" or raw == "" then return end
+	local okD, data = pcall(function() return HttpService:JSONDecode(raw) end)
+	if not okD or type(data) ~= "table" then return end
+	local okA, a = pcall(Color3.fromHex, tostring(data.Accent))
+	local okS, sec = pcall(Color3.fromHex, tostring(data.Secondary))
+	if okA then AccentColor = a end
+	if okS then SecondaryColor = sec end
+	if type(data.Transparency) == "number" then MenuTransparency = math.clamp(data.Transparency, 0, 0.95) end
+	return true
+end
+
+function Library:SetTheme(accent, secondary)
+	if typeof(accent) == "Color3" then AccentColor = accent end
+	if typeof(secondary) == "Color3" then SecondaryColor = secondary end
+	if ActiveWindow then ActiveWindow.Native:SetAccent(AccentColor) end
+	SaveThemeFile()
+end
+Library._ApplyTheme = function(a, b) Library:SetTheme(a, b) end
+
+function Library:SetThemeUI(a, b)
+	local els = SaveManager.Window and SaveManager.Window.ConfigElements
+	if els and els["Accent Color"] and els["Secondary Color"] then
+		els["Accent Color"].Set(a:ToHex())
+		els["Secondary Color"].Set(b:ToHex())
+	else
+		Library:SetTheme(a, b)
+	end
+end
+
+function Library:ResetTheme() Library:SetThemeUI(BaseTheme.Accent, BaseTheme.Secondary) end
+
+function Library:RandomTheme()
+	local h = math.random()
+	local dir = (math.random() > 0.5) and 1 or -1
+	local a = Color3.fromHSV(h, 0.7 + math.random() * 0.3, 0.9 + math.random() * 0.1)
+	local b = Color3.fromHSV((h + 0.08 * dir) % 1, 0.9, 0.3)
+	return a, b
+end
+
+--// ===== Elements (Section) =====
+local function BuildElements(Window, sub, prefix)
+	local Elements = {}
+	local CE = Window.ConfigElements
+	local function flag(name) return prefix .. ":" .. tostring(name) end
+
+	function Elements:AddButton(name, callback, infoData)
+		sub:AddButton({ Name = name, Info = ConvertInfo(infoData), Callback = function()
+			if callback then callback() end
+		end })
+	end
+
+	function Elements:AddCopyButton(name, copyText, infoData)
+		sub:AddButton({ Name = name, Info = ConvertInfo(infoData), Callback = function()
+			SafeCopyToClipboard(copyText)
+			Library:Notify({ Title = "Copied", Description = "Copied to Clipboard!", Duration = 1.5 })
+		end })
+	end
+
+	function Elements:AddParagraph(title, content, infoData)
+		local p = sub:AddInfo({ Title = title, Text = content or "" })
+		local titleLbl = p.Frame and p.Frame:FindFirstChildWhichIsA("TextLabel")
+		if titleLbl == p.Body then titleLbl = nil end
+		local H = {}
+		function H.SetTitle(_self, t)
+			if t == nil and _self ~= nil and type(_self) ~= "table" then t = _self end
+			if titleLbl then titleLbl.Text = t or "" end
+		end
+		function H.SetContent(_self, c)
+			if c == nil and _self ~= nil and type(_self) ~= "table" then c = _self end
+			p:Set(c or "")
+		end
+		return H
+	end
+
+	function Elements:AddToggle(name, default, callback, infoData)
+		local disabled, c = false, nil
+		c = sub:AddToggle({
+			Name = name, Default = default == true, Flag = flag(name), Info = ConvertInfo(infoData),
+			Callback = function(v)
+				if disabled and v then
+					if c then c:Set(false, true) end
+					return
+				end
+				if callback then callback(v) end
+			end,
+		})
+		local api = {
+			Set = function(v)
+				if disabled and v then return end
+				c:Set(v and true or false)
+			end,
+			Get = function() return c:Get() end,
+			SetDisabled = function(v)
+				disabled = v and true or false
+				if disabled and c:Get() then c:Set(false) end
+			end,
+		}
+		CE[name] = api
+		return api
+	end
+
+	function Elements:AddSlider(name, min, max, default, callback, infoData)
+		min, max = min or 0, max or 100
+		local c = sub:AddSlider({
+			Name = name, Min = min, Max = max, Default = default or min, Increment = 1,
+			Flag = flag(name), Info = ConvertInfo(infoData), Callback = callback,
+		})
+		local api = { Set = function(v) c:Set(v) end, Get = function() return c:Get() end }
+		CE[name] = api
+		return api
+	end
+
+	function Elements:AddDropdown(name, options, isMulti, default, callback, infoData)
+		options = options or {}
+		local def = default
+		if isMulti then
+			def = type(default) == "table" and default or {}
+		elseif def == nil then
+			def = options[1]
+		end
+		local c = sub:AddDropdown({
+			Name = name, Options = options, Multi = isMulti and true or false, Default = def,
+			Flag = flag(name), Info = ConvertInfo(infoData), Callback = callback,
+		})
+		local function refresh(_self, newOptions, preserve)
+			newOptions = newOptions or options
+			if preserve == nil then preserve = true end
+			options = newOptions
+			local cur = c:Get()
+			if isMulti then
+				local kept = {}
+				if preserve and type(cur) == "table" then
+					for _, v in ipairs(cur) do if table.find(newOptions, v) then kept[#kept + 1] = v end end
+				end
+				c:Refresh(newOptions, kept)
+			else
+				local sel = (preserve and cur ~= nil and table.find(newOptions, cur)) and cur or newOptions[1]
+				c:Refresh(newOptions, sel)
+			end
+			if callback then callback(c:Get()) end
+		end
+		local H = {
+			Refresh = refresh, RefreshOptions = refresh, SetOptions = refresh,
+			Set = function(v) c:Set(v) end,
+			Get = function() return c:Get() end,
+		}
+		CE[name] = { Set = H.Set, Get = H.Get }
+		return H
+	end
+
+	function Elements:AddTextbox(name, placeholder, default, callback, infoData)
+		local c = sub:AddTextbox({
+			Name = name, Placeholder = placeholder or "Type here...",
+			Default = default ~= nil and tostring(default) or "", Info = ConvertInfo(infoData),
+			Callback = function(text) if callback then callback(text) end end,
+		})
+		if callback then task.spawn(callback, c.Get()) end
+		local api = {
+			Set = function(v)
+				v = tostring(v == nil and "" or v)
+				c:Set(v)
+				if callback then callback(v) end
+			end,
+			Get = function() return c.Get() end,
+		}
+		CE[name] = api
+		return api
+	end
+
+	function Elements:AddColorPicker(name, defaultColor, callback, infoData)
+		local color = Color3.new(1, 1, 1)
+		if typeof(defaultColor) == "Color3" then
+			color = defaultColor
+		elseif type(defaultColor) == "string" then
+			local ok, col = pcall(Color3.fromHex, defaultColor)
+			if ok then color = col end
+		end
+		local c = sub:AddColorPicker({
+			Name = name, Default = color, Info = ConvertInfo(infoData),
+			Callback = function(col)
+				color = col
+				if callback then callback(col) end
+			end,
+		})
+		if callback then task.spawn(callback, color) end
+		local api = {
+			Set = function(hex)
+				local ok, col = pcall(Color3.fromHex, tostring(hex))
+				if not ok then return end
+				color = col
+				c:Set(col, true)
+				if callback then callback(col) end
+			end,
+			Get = function() return color:ToHex() end,
+		}
+		CE[name] = api
+		return api
+	end
+
+	function Elements:AddConfigManager(folderName)
+		folderName = folderName or "MarvenRizSave"
+		if not _isfolder(folderName) then _makefolder(folderName) end
+		local selected
+		local function pathOf(n) return folderName .. "/" .. n .. ".json" end
+		local function listConfigs()
+			local list = {}
+			for _, fp in ipairs(_listfiles(folderName)) do
+				local raw = fp:match("([^/\\]+)%.json$")
+				if raw and not IsAutoloadFile(fp) and raw:lower() ~= "theme" then table.insert(list, raw) end
+			end
+			table.sort(list)
+			return list
+		end
+		local function readAuto()
+			local ok, raw = pcall(function() return _readfile(folderName .. "/autoload.json") end)
+			if ok and raw and raw ~= "" then
+				local okD, d = pcall(function() return HttpService:JSONDecode(raw) end)
+				if okD and type(d) == "table" then return d end
+			end
+			return { Enabled = false, Path = nil }
+		end
+		local function writeAuto(d)
+			local ok, enc = pcall(function() return HttpService:JSONEncode(d) end)
+			if ok then _writefile(folderName .. "/autoload.json", enc) end
+		end
+		local function payload()
+			local p = {}
+			for k, el in pairs(CE) do if el.Get then p[k] = el.Get() end end
+			return HttpService:JSONEncode(p)
+		end
+
+		local nameBox = sub:AddTextbox({ Name = "Config Name", Placeholder = "e.g. Farm1" })
+		local initial = listConfigs()
+		selected = initial[1]
+		local dd
+		dd = sub:AddDropdown({
+			Name = "Saved Configs", Options = initial, Default = selected, NoSave = true,
+			Callback = function(v) selected = v end,
+		})
+		local function relist(keep)
+			local l = listConfigs()
+			selected = (keep and table.find(l, keep)) and keep or l[1]
+			dd:Refresh(l, selected)
+		end
+
+		local pendingDelete
+		sub:AddButtonRow({ Buttons = {
+			{ Name = "Save New", Style = "Accent", Callback = function()
+				local n = (nameBox.Get() or ""):gsub("[^%w_%-%s]", ""):gsub("^%s+", ""):gsub("%s+$", "")
+				if n == "" then
+					Library:Notify({ Title = "Config", Description = "Enter a config name first." })
+					return
+				end
+				local base = n .. "_" .. tostring(math.floor(tick()))
+				_writefile(pathOf(base), payload())
+				relist(base)
+				Library:Notify({ Title = "Saved Successfully", Description = "Config [" .. n .. "] secured." })
+			end },
+			{ Name = "Overwrite", Callback = function()
+				if not selected then return end
+				_writefile(pathOf(selected), payload())
+				Library:Notify({ Title = "Config Saved", Description = "Overwrote [" .. selected .. "]." })
+			end },
+			{ Name = "Load", Callback = function()
+				if not selected then return end
+				local ok, data = pcall(function() return HttpService:JSONDecode(_readfile(pathOf(selected))) end)
+				if ok and type(data) == "table" then
+					ApplyConfigData(Window, data, "ConfigManager")
+					Library:Notify({ Title = "Config Loaded", Description = "Loaded [" .. selected .. "] successfully." })
+				end
+			end },
+			{ Name = "Delete", Style = "Danger", Callback = function()
+				if not selected then return end
+				if pendingDelete ~= selected then
+					pendingDelete = selected
+					local mine = selected
+					Library:Notify({ Title = "Delete", Description = "Press Delete again to confirm [" .. mine .. "]." })
+					task.delay(4, function() if pendingDelete == mine then pendingDelete = nil end end)
+					return
+				end
+				pendingDelete = nil
+				local target = pathOf(selected)
+				pcall(function() _delfile(target) end)
+				local auto = readAuto()
+				if auto.Path == target then
+					auto.Path, auto.Enabled = nil, false
+					writeAuto(auto)
+				end
+				relist()
+				Library:Notify({ Title = "Deletions Complete", Description = "Selected save erased from system." })
+			end },
+		} })
+
+		local autoT
+		local auto0 = readAuto()
+		autoT = sub:AddToggle({
+			Name = "Autoload selected config", NoSave = true, Default = auto0.Enabled == true and auto0.Path ~= nil,
+			Callback = function(v)
+				local d = readAuto()
+				if v then
+					if not selected then
+						Library:Notify({ Title = "Autoload", Description = "Select a config first." })
+						if autoT then autoT:Set(false, true) end
+						return
+					end
+					d.Path, d.Enabled = pathOf(selected), true
+				else
+					d.Enabled = false
+				end
+				writeAuto(d)
+			end,
+		})
+	end
+
+	--// Cách gọi dạng config table
+	local function BuildInfo(config)
+		if config.Desc then return { Title = config.Title, Description = config.Desc, Example = config.Example } end
+		return nil
+	end
+	function Elements:Button(config) config = config or {}; return self:AddButton(config.Title, config.Callback, BuildInfo(config)) end
+	function Elements:CopyButton(config) config = config or {}; return self:AddCopyButton(config.Title, config.Text or config.Content, BuildInfo(config)) end
+	function Elements:Paragraph(config) config = config or {}; return self:AddParagraph(config.Title, config.Content, BuildInfo(config)) end
+	function Elements:Toggle(config) config = config or {}; return self:AddToggle(config.Title, config.Value, config.Callback, BuildInfo(config)) end
+	function Elements:Slider(config) config = config or {}; return self:AddSlider(config.Title, config.Min, config.Max, config.Value, config.Callback, BuildInfo(config)) end
+	function Elements:Dropdown(config) config = config or {}; return self:AddDropdown(config.Title, config.Options, config.Multi, config.Value, config.Callback, BuildInfo(config)) end
+	function Elements:Textbox(config) config = config or {}; return self:AddTextbox(config.Title, config.Placeholder, config.Value, config.Callback, BuildInfo(config)) end
+	function Elements:ColorPicker(config) config = config or {}; return self:AddColorPicker(config.Title, config.Value, config.Callback, BuildInfo(config)) end
+	function Elements:ConfigManager(config) config = config or {}; return self:AddConfigManager(config.Folder) end
+
+	return Elements
+end
+
+--// ===== BuildConfigTab (tab Config có sẵn: UI, theme, save manager) =====
+function SaveManager:BuildConfigTab(tab, folderName)
+	self:SetFolder(folderName or self.Folder)
+	if not tab or not tab.CreatePage then
+		warn("SaveManager:BuildConfigTab expects a Tab object returned by Window:CreateTab(...)")
+		return
+	end
+	local Page = tab:CreatePage("Config")
+	local UISection = Page:CreateSection("UI Settings")
+	if self.Window then
+		local window = self.Window
+		UISection:Slider({
+			Title = "Menu Transparency (%)", Min = 0, Max = 90,
+			Value = math.floor(MenuTransparency * 100 + 0.5),
+			Callback = function(v) window:SetTransparency(v / 100) end,
+		})
+		local ThemeSection = Page:CreateSection("Menu Theme")
+		ThemeSection:ColorPicker({ Title = "Accent Color", Value = AccentColor, Callback = function(c) Library:SetTheme(c, nil) end })
+		ThemeSection:ColorPicker({ Title = "Secondary Color", Value = SecondaryColor, Callback = function(c) Library:SetTheme(nil, c) end })
+		ThemeSection:Button({ Title = "Random Color", Callback = function() Library:SetThemeUI(Library:RandomTheme()) end })
+		local autoToken = 0
+		ThemeSection:Toggle({
+			Title = "Auto Change Color (1s)", Value = false,
+			Callback = function(on)
+				autoToken = autoToken + 1
+				local token = autoToken
+				if not on then return end
+				task.spawn(function()
+					local curA, curB = AccentColor, SecondaryColor
+					while autoToken == token and window.Native:IsAlive() do
+						local a, b = Library:RandomTheme()
+						for i = 1, 8 do
+							if autoToken ~= token then return end
+							Library:SetThemeUI(curA:Lerp(a, i / 8), curB:Lerp(b, i / 8))
+							task.wait(0.1)
+						end
+						curA, curB = a, b
+						task.wait(0.2)
+					end
+				end)
+			end,
+		})
+		ThemeSection:Button({ Title = "Reset Theme", Callback = function() Library:ResetTheme() end })
+	end
+	local SaveSection = Page:CreateSection("Save Manager")
+	SaveSection:AddConfigManager(self.Folder)
+	return Page, UISection, SaveSection
+end
+
+--// ===== Window =====
+local function ResolveIcon(v)
+	if type(v) == "number" then return "rbxassetid://" .. v end
+	if type(v) == "string" and v ~= "" then return v end
+	return nil
+end
+
+function Library:CreateWindow(options)
+	options = type(options) == "table" and options or {}
+	local title = options.Title or "MarvenRiz Ui Lib"
+	local mapOpt = options.Map or options.MapId
+	if mapOpt ~= nil then SaveManager:SetMap(mapOpt, options.SaveFolder) end
+
+	local theme = options.Theme and Themes[options.Theme]
+	if theme then BaseTheme = theme; AccentColor, SecondaryColor = theme.Accent, theme.Secondary end
+	if options.AccentColor ~= nil then
+		if typeof(options.AccentColor) == "Color3" then
+			AccentColor = options.AccentColor
+		elseif type(options.AccentColor) == "string" then
+			local ok, c = pcall(Color3.fromHex, options.AccentColor)
+			if ok then AccentColor = c end
+		end
+	end
+	local loaded = LoadSavedTheme()
+
+	local nw = NeoHub:CreateWindow({
+		Title = title,
+		Icon = ResolveIcon(options.Logo) or ResolveIcon(options.SphereImage),
+		Key = options.Key,
+		Map = ResolveMapKey(mapOpt),
+		ConfigName = options.ConfigName,
+	})
+	if theme or options.AccentColor ~= nil or loaded then nw:SetAccent(AccentColor) end
+	if MenuTransparency > 0 then nw:SetTransparency(MenuTransparency) end
+
+	local Window = setmetatable({
+		CurrentTab = nil, Tabs = {}, Title = title, ConfigElements = {},
+		CurrentTransparency = MenuTransparency, MapId = mapOpt, Native = nw,
+	}, { __index = nw })
+
+	function Window:SetTransparency(val)
+		val = math.clamp(tonumber(val) or 0, 0, 0.95)
+		MenuTransparency = val
+		Window.CurrentTransparency = val
+		nw:SetTransparency(val)
+		SaveThemeFile()
+	end
+
+	function Window:SetMap(mapOption)
+		Window.MapId = mapOption
+		SaveManager:SetMap(mapOption)
+	end
+
+	local function isWhitelisted()
+		local player = Players.LocalPlayer
+		if not player then return false end
+		for _, allowed in ipairs(Library.WhitelistedUsers) do
+			if player.Name == allowed or player.DisplayName == allowed then return true end
+		end
+		return false
+	end
+
+	function Window:CreateTab(tabName, isDefault, isLocked)
+		local locked = isLocked and not isWhitelisted()
+		local nt = nw:CreateTab((isLocked and "🔒 " or "") .. tostring(tabName))
+		local TabConfig = { Name = tabName, Pages = {}, Native = nt, Locked = locked }
+		table.insert(Window.Tabs, TabConfig)
+		if locked then
+			nt:AddInfo({ Title = "🔒 Premium", Text = "This tab is only available to whitelisted users." })
+		elseif isDefault then
+			nt:Select()
+			Window.CurrentTab = TabConfig
+		elseif not Window.CurrentTab then
+			Window.CurrentTab = TabConfig
+		end
+
+		function TabConfig:CreatePage(pageName)
+			local PageObj = { Name = pageName }
+			table.insert(TabConfig.Pages, PageObj)
+			if locked then
+				function PageObj:CreateSection() return MakeStub() end
+				return PageObj
+			end
+			local sub = nt:CreateSubTab(tostring(pageName))
+			function PageObj:CreateSection(sectionName, side)
+				sub:AddSection(tostring(sectionName))
+				return BuildElements(Window, sub, tostring(tabName) .. ">" .. tostring(pageName) .. ">" .. tostring(sectionName))
+			end
+			return PageObj
+		end
+		return TabConfig
+	end
+
+	SaveManager.Window = Window
+	ActiveWindow = Window
+	return Window
+end
+
+return Library
