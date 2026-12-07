@@ -3,6 +3,7 @@ local TS = game:GetService("TweenService")
 local UIS = game:GetService("UserInputService")
 local Players = game:GetService("Players")
 local HttpService = game:GetService("HttpService")
+local GuiService = game:GetService("GuiService")
 
 local NeoHub = {}
 
@@ -148,6 +149,7 @@ function NeoHub:CreateWindow(cfg)
 		math.clamp(tonumber(data.__b) or 255, 0, 255)
 	)
 	local autoColor = data.__auto == true
+	local syncPicker
 	local alpha = math.clamp((tonumber(data.__trans) or 0) / 100, 0, 1)
 
 	local function snapshot()
@@ -229,6 +231,7 @@ function NeoHub:CreateWindow(cfg)
 	--// TOP BAR
 	local top = bg(make("Frame", { Size = UDim2.new(1, 0, 0, 42), BackgroundColor3 = T.Panel, Parent = main }))
 	local titleLbl = make("TextLabel", { Text = title, Font = Enum.Font.GothamBlack, TextSize = 20, TextColor3 = Color3.new(1, 1, 1), TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(16, 0), Size = UDim2.new(0, 120, 1, 0), Parent = top })
+	tgrad(grad(titleLbl, T.Accent2, T.Accent, 0), true)
 	titleLbl.Position = UDim2.fromOffset(42, 0)
 	make("ImageLabel", { Image = icon, BackgroundTransparency = 1, ScaleType = Enum.ScaleType.Fit, Size = UDim2.fromOffset(24, 24), Position = UDim2.new(0, 12, 0.5, -12), Parent = top })
 	make("TextLabel", { Text = cfg.Subtitle or "v1.1", TextColor3 = T.Sub, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(120, 2), Size = UDim2.new(0, 60, 1, 0), Parent = top })
@@ -339,7 +342,7 @@ function NeoHub:CreateWindow(cfg)
 	end
 
 	do -- kéo icon + bấm để mở
-		local dragging, moved, startI, startP
+		local dragging, moved, startI, startP, target
 		bind(icoBtn.InputBegan, function(i)
 			if isPress(i) then
 				dragging, moved, startI, startP = true, false, i.Position, icoBtn.Position
@@ -353,7 +356,8 @@ function NeoHub:CreateWindow(cfg)
 				local d = i.Position - startI
 				if d.Magnitude > 6 then moved = true end
 				if moved then
-					tw(icoBtn, DRAG, { Position = UDim2.new(startP.X.Scale, startP.X.Offset + d.X, startP.Y.Scale, startP.Y.Offset + d.Y) })
+					target = UDim2.new(startP.X.Scale, startP.X.Offset + d.X, startP.Y.Scale, startP.Y.Offset + d.Y)
+					tw(icoBtn, DRAG, { Position = target })
 				end
 			end
 		end)
@@ -363,9 +367,9 @@ function NeoHub:CreateWindow(cfg)
 				tw(icoScale, FAST, { Scale = 1 })
 				if not moved then setOpen(true)
 				else
-					local c, g = icoBtn.AbsolutePosition + icoBtn.AbsoluteSize / 2, gui.AbsoluteSize
-					meta.icoX = math.clamp(c.X / g.X, 0.02, 0.98)
-					meta.icoY = math.clamp(c.Y / g.Y, 0.03, 0.97)
+					local t, g = target or icoBtn.Position, gui.AbsoluteSize
+					meta.icoX = math.clamp(t.X.Scale + t.X.Offset / g.X, 0.02, 0.98)
+					meta.icoY = math.clamp(t.Y.Scale + t.Y.Offset / g.Y, 0.03, 0.97)
 					icoBtn.Position = UDim2.fromScale(meta.icoX, meta.icoY)
 					writeMeta()
 				end
@@ -443,6 +447,7 @@ function NeoHub:CreateWindow(cfg)
 		)
 		autoColor = d.__auto == true
 		accentVal.Value = manual
+		if syncPicker then syncPicker(manual) end
 		alpha = math.clamp((tonumber(d.__trans) or 0) / 100, 0, 1)
 		applyAlpha()
 		curW = math.clamp(tonumber(d.__w) or defW, minW, maxW)
@@ -991,6 +996,64 @@ function NeoHub:CreateWindow(cfg)
 			end
 		end
 
+		function Tab:AddColorPicker(o)
+			local f = item(142, o.Name or "Bảng màu")
+			label(f, o.Name or "Bảng màu").Size = UDim2.new(1, -24, 0, 28)
+			local h, s, v = (o.Default or Color3.new(1, 1, 1)):ToHSV()
+			local sv = make("TextButton", { Position = UDim2.fromOffset(12, 30), Size = UDim2.new(1, -58, 0, 104), BackgroundColor3 = Color3.fromHSV(h, 1, 1), ClipsDescendants = true, Parent = f })
+			corner(sv, 6)
+			local wf = make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(1, 1, 1), ZIndex = 3, Parent = sv })
+			make("UIGradient", { Transparency = NumberSequence.new(0, 1), Parent = wf })
+			local bf = make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0), ZIndex = 4, Parent = sv })
+			make("UIGradient", { Rotation = 90, Transparency = NumberSequence.new(1, 0), Parent = bf })
+			local svCur = make("Frame", { Size = UDim2.fromOffset(12, 12), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 1, ZIndex = 6, Parent = sv })
+			make("UICorner", { CornerRadius = UDim.new(0.5, 0), Parent = svCur })
+			stroke(svCur, Color3.new(1, 1, 1), 2, 0)
+			local hb = make("TextButton", { Position = UDim2.new(1, -34, 0, 30), Size = UDim2.fromOffset(22, 104), BackgroundColor3 = Color3.new(1, 1, 1), Parent = f })
+			corner(hb, 6)
+			make("UIGradient", { Rotation = 90, Color = ColorSequence.new({
+				ColorSequenceKeypoint.new(0, Color3.fromHSV(0, 1, 1)), ColorSequenceKeypoint.new(1 / 6, Color3.fromHSV(1 / 6, 1, 1)),
+				ColorSequenceKeypoint.new(2 / 6, Color3.fromHSV(2 / 6, 1, 1)), ColorSequenceKeypoint.new(3 / 6, Color3.fromHSV(3 / 6, 1, 1)),
+				ColorSequenceKeypoint.new(4 / 6, Color3.fromHSV(4 / 6, 1, 1)), ColorSequenceKeypoint.new(5 / 6, Color3.fromHSV(5 / 6, 1, 1)),
+				ColorSequenceKeypoint.new(1, Color3.fromHSV(0, 1, 1)),
+			}), Parent = hb })
+			local hCur = make("Frame", { Size = UDim2.new(1, 4, 0, 4), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = Color3.new(1, 1, 1), ZIndex = 6, Parent = hb })
+			stroke(hCur, Color3.new(0, 0, 0), 1, 0.3)
+			local function apply(silent)
+				sv.BackgroundColor3 = Color3.fromHSV(h, 1, 1)
+				svCur.Position = UDim2.fromScale(s, 1 - v)
+				hCur.Position = UDim2.new(0.5, 0, h, 0)
+				if not silent and o.Callback then o.Callback(Color3.fromHSV(h, s, v)) end
+			end
+			local function py(i) return i.Position.Y + GuiService:GetGuiInset().Y end
+			local function fromSV(i)
+				s = math.clamp((i.Position.X - sv.AbsolutePosition.X) / sv.AbsoluteSize.X, 0, 1)
+				v = 1 - math.clamp((py(i) - sv.AbsolutePosition.Y) / sv.AbsoluteSize.Y, 0, 1)
+				apply()
+			end
+			local function fromH(i)
+				h = math.clamp((py(i) - hb.AbsolutePosition.Y) / hb.AbsoluteSize.Y, 0, 1)
+				apply()
+			end
+			local dSV, dH = false, false
+			bind(sv.InputBegan, function(i) if isPress(i) then dSV = true; fromSV(i) end end)
+			bind(hb.InputBegan, function(i) if isPress(i) then dH = true; fromH(i) end end)
+			bind(UIS.InputChanged, function(i)
+				if not isMove(i) then return end
+				if dSV then fromSV(i) elseif dH then fromH(i) end
+			end)
+			bind(UIS.InputEnded, function(i) if isPress(i) then dSV, dH = false, false end end)
+			apply(true)
+			return {
+				Set = function(_, c, silent)
+					local nh, ns, nv = c:ToHSV()
+					if ns > 0.001 and nv > 0.001 then h = nh end
+					s, v = ns, nv
+					apply(silent)
+				end,
+			}
+		end
+
 		--// MỤC CON: Tab:CreateSubTab("Farm") -> dùng giống Tab (AddToggle, AddSlider...)
 		local subBar, curSub
 		local function selectSub(sb)
@@ -1060,7 +1123,7 @@ function NeoHub:CreateWindow(cfg)
 		local uiT = tab:CreateSubTab("Giao diện")
 		local cfgT = tab:CreateSubTab("Cấu hình")
 		local miscT = tab:CreateSubTab("Khác")
-		local sr, sg, sb
+		local sr, sg, sb, pk
 
 		--// MÀU SẮC
 		colorT:AddSection("Màu menu")
@@ -1082,13 +1145,25 @@ function NeoHub:CreateWindow(cfg)
 			},
 			Callback = function(c)
 				sr:Set(c.R * 255, true); sg:Set(c.G * 255, true); sb:Set(c.B * 255, true)
+				if pk then pk:Set(c, true) end
 				setColor(c)
 			end,
 		})
-		colorT:AddSection("Tự chỉnh màu")
+		colorT:AddSection("Bảng màu tự do")
+		pk = colorT:AddColorPicker({
+			Name = "Kéo để chọn bất kỳ màu nào", Default = manual,
+			Callback = function(c)
+				sr:Set(c.R * 255, true); sg:Set(c.G * 255, true); sb:Set(c.B * 255, true)
+				setColor(c)
+			end,
+		})
+		syncPicker = function(c) pk:Set(c, true) end
+		colorT:AddSection("Tinh chỉnh RGB")
 		local function fromSliders()
 			if not (sr and sg and sb) then return end
-			setColor(Color3.fromRGB(sr:Get(), sg:Get(), sb:Get()))
+			local c = Color3.fromRGB(sr:Get(), sg:Get(), sb:Get())
+			if pk then pk:Set(c, true) end
+			setColor(c)
 		end
 		sr = colorT:AddSlider({ Name = "Đỏ (R)", Flag = "__r", Min = 0, Max = 255, Default = math.floor(manual.R * 255 + 0.5), Callback = fromSliders })
 		sg = colorT:AddSlider({ Name = "Xanh lá (G)", Flag = "__g", Min = 0, Max = 255, Default = math.floor(manual.G * 255 + 0.5), Callback = fromSliders })
