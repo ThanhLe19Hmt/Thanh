@@ -13,11 +13,81 @@ local T = {
 	Item = Color3.fromRGB(22, 22, 25),
 	Hover = Color3.fromRGB(34, 34, 38),
 	Track = Color3.fromRGB(50, 50, 56),
+	Btn = Color3.fromRGB(28, 28, 32),
+	BtnH = Color3.fromRGB(40, 40, 45),
 	Accent = Color3.fromRGB(0, 140, 255),
 	Accent2 = Color3.fromRGB(0, 220, 255),
 	Text = Color3.fromRGB(236, 241, 255),
 	Sub = Color3.fromRGB(128, 128, 138),
 }
+
+local ROLES = { "BG", "Panel", "Item", "Hover", "Track", "Btn", "BtnH", "Sub", "Text" }
+local PAL = { BG = T.BG, Panel = T.Panel, Item = T.Item, Btn = T.Btn, Text = T.Text }
+
+local function q(c) return Color3.fromRGB(math.floor(c.R * 255 + 0.5), math.floor(c.G * 255 + 0.5), math.floor(c.B * 255 + 0.5)) end
+local function lum(c) return 0.299 * c.R + 0.587 * c.G + 0.114 * c.B end
+local function near(a, b) return math.abs(a.R - b.R) < 0.002 and math.abs(a.G - b.G) < 0.002 and math.abs(a.B - b.B) < 0.002 end
+local function shade(c, a) return q(c:Lerp(lum(c) > 0.5 and Color3.new(0, 0, 0) or Color3.new(1, 1, 1), a)) end
+local DARKTXT = Color3.fromRGB(14, 14, 16)
+local function onColor(c) return lum(c) > 0.6 and DARKTXT or Color3.new(1, 1, 1) end -- chữ đặt trên nền màu c
+local function readable(a) -- màu accent dùng làm chữ: đủ tương phản với nền mục
+	local bl = lum(T.Item)
+	if math.abs(lum(a) - bl) < 0.28 then return bl > 0.5 and DARKTXT or Color3.new(1, 1, 1) end
+	return a
+end
+local function toHex(c) return string.format("#%02X%02X%02X", math.floor(c.R * 255 + 0.5), math.floor(c.G * 255 + 0.5), math.floor(c.B * 255 + 0.5)) end
+local function fromHex(s)
+	if type(s) ~= "string" then return nil end
+	local r, g, b = s:match("^#?(%x%x)(%x%x)(%x%x)$")
+	if r then return Color3.fromRGB(tonumber(r, 16), tonumber(g, 16), tonumber(b, 16)) end
+end
+
+-- tính bảng màu từ màu người dùng chọn (custom), rồi (nếu có gui) đổi màu mọi thứ đang hiển thị
+local function applyPalette(custom, gui)
+	local old = {}
+	for _, r in ipairs(ROLES) do old[r] = T[r] end
+	local n = {}
+	n.BG, n.Panel, n.Item, n.Btn, n.Text = custom.BG or PAL.BG, custom.Panel or PAL.Panel, custom.Item or PAL.Item, custom.Btn or PAL.Btn, custom.Text or PAL.Text
+	n.Hover, n.Track, n.BtnH = shade(n.Item, 0.05), shade(n.Item, 0.12), shade(n.Btn, 0.07)
+	n.Sub = q(n.Text:Lerp(n.BG, 0.5))
+	local used = { Color3.new(0, 0, 0), Color3.new(1, 1, 1) } -- mỗi vai trò 1 màu riêng, tránh trùng để đổi màu không nhầm
+	for _, r in ipairs(ROLES) do
+		local c = q(n[r])
+		for _ = 1, 8 do
+			local clash = false
+			for _, u in ipairs(used) do if near(c, u) then clash = true break end end
+			if not clash then break end
+			local R_ = math.floor(c.R * 255 + 0.5)
+			c = Color3.fromRGB(R_ < 250 and R_ + 1 or R_ - 1, math.floor(c.G * 255 + 0.5), math.floor(c.B * 255 + 0.5))
+		end
+		n[r] = c
+		used[#used + 1] = c
+	end
+	for _, r in ipairs(ROLES) do T[r] = n[r] end
+	if not gui then return end
+	local function map(c)
+		for _, r in ipairs(ROLES) do
+			if near(c, old[r]) then return T[r] end
+		end
+	end
+	for _, d in ipairs(gui:GetDescendants()) do
+		if d:IsA("GuiObject") then
+			local m = map(d.BackgroundColor3)
+			if m then d.BackgroundColor3 = m end
+			if d:IsA("TextLabel") or d:IsA("TextButton") or d:IsA("TextBox") then
+				m = map(d.TextColor3)
+				if m then d.TextColor3 = m end
+				if d:IsA("TextBox") then
+					m = map(d.PlaceholderColor3)
+					if m then d.PlaceholderColor3 = m end
+				end
+			end
+		elseif d:IsA("UIStroke") then
+			local m = map(d.Color)
+			if m then d.Color = m end
+		end
+	end
+end
 
 local FAST = TweenInfo.new(0.2, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 local MED = TweenInfo.new(0.35, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
@@ -147,6 +217,11 @@ function NeoHub:CreateWindow(cfg)
 	end
 	local reg = {} -- flag -> component (để tải cấu hình ngay lập tức)
 
+	local custom = {} -- màu giao diện người dùng tự chọn (BG, Panel, Item, Btn, Text)
+	for _, r in ipairs({ "BG", "Panel", "Item", "Btn", "Text" }) do custom[r] = fromHex(data["__c_" .. r]) end
+	applyPalette(custom, nil)
+	local repaint
+
 	local manual = Color3.fromRGB(
 		math.clamp(tonumber(data.__r) or 0, 0, 255),
 		math.clamp(tonumber(data.__g) or 140, 0, 255),
@@ -174,7 +249,9 @@ function NeoHub:CreateWindow(cfg)
 	T.Accent, T.Accent2 = manual, accent2Of(manual)
 	local themedFns = {}
 	local function themed(fn) themedFns[#themedFns + 1] = fn; fn(T.Accent, T.Accent2) end
-	local function tint(o, p) themed(function(a) o[p] = a end) end
+	local function tint(o, p)
+		if p == "TextColor3" then themed(function(a) o[p] = readable(a) end) else themed(function(a) o[p] = a end) end
+	end
 	local function tgrad(g, flip)
 		themed(function(a, b) g.Color = flip and ColorSequence.new(b, a) or ColorSequence.new(a, b) end)
 	end
@@ -212,6 +289,10 @@ function NeoHub:CreateWindow(cfg)
 	if old then old:Destroy() end
 
 	local gui = make("ScreenGui", { Name = "NeoHubUI", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 999, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, Parent = parent })
+	repaint = function()
+		applyPalette(custom, gui)
+		for i = 1, #themedFns do themedFns[i](T.Accent, T.Accent2) end
+	end
 	bind(gui.Destroying, function()
 		writeCfg()
 		for _, c in ipairs(conns) do c:Disconnect() end
@@ -412,13 +493,12 @@ function NeoHub:CreateWindow(cfg)
 	function Window:Notify(o)
 		o = o or {}
 		local slot = make("Frame", { Size = UDim2.new(1, 0, 0, 58), BackgroundTransparency = 1, Parent = holder })
-		local card = make("Frame", { Size = UDim2.fromScale(1, 1), Position = UDim2.new(1.2, 0, 0, 0), BackgroundColor3 = T.Panel, Parent = slot })
+		local card = make("Frame", { Size = UDim2.fromScale(1, 1), Position = UDim2.new(1.2, 0, 0, 0), BackgroundColor3 = T.Panel, ClipsDescendants = true, Parent = slot })
 		corner(card, 10)
 		stroke(card, T.Accent, 1, 0.5)
-		local bar = make("Frame", { Size = UDim2.new(0, 3, 1, -16), Position = UDim2.fromOffset(8, 8), BackgroundColor3 = T.Accent, Parent = card })
-		corner(bar, 2)
-		make("TextLabel", { Text = o.Title or title, Font = Enum.Font.GothamBold, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(20, 8), Size = UDim2.new(1, -28, 0, 16), Parent = card })
-		make("TextLabel", { Text = o.Text or "", TextColor3 = T.Sub, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, TextWrapped = true, Position = UDim2.fromOffset(20, 26), Size = UDim2.new(1, -28, 0, 26), Parent = card })
+		tint(make("Frame", { Size = UDim2.new(0, 3, 1, 0), Position = UDim2.fromOffset(0, 0), BackgroundColor3 = T.Accent, Parent = card }), "BackgroundColor3")
+		make("TextLabel", { Text = o.Title or title, Font = Enum.Font.GothamBold, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(14, 8), Size = UDim2.new(1, -22, 0, 16), Parent = card })
+		make("TextLabel", { Text = o.Text or "", TextColor3 = T.Sub, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, TextWrapped = true, Position = UDim2.fromOffset(14, 26), Size = UDim2.new(1, -22, 0, 26), Parent = card })
 		tw(card, MED, { Position = UDim2.new() })
 		task.delay(o.Time or 3, function()
 			if not slot.Parent then return end
@@ -622,7 +702,7 @@ function NeoHub:CreateWindow(cfg)
 						local y = e.frame.AbsolutePosition.Y - pg.AbsolutePosition.Y + pg.CanvasPosition.Y - 6
 						tw(pg, MED, { CanvasPosition = Vector2.new(0, math.max(y, 0)) })
 					end
-					e.frame.BackgroundColor3 = T.Accent
+					e.frame.BackgroundColor3 = T.Accent:Lerp(T.Item, 0.6)
 					tw(e.frame, TweenInfo.new(0.9, Enum.EasingStyle.Quint), { BackgroundColor3 = T.Item })
 				end)
 			end
@@ -750,7 +830,7 @@ function NeoHub:CreateWindow(cfg)
 			local hit = make("TextButton", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Parent = f })
 			hoverFx(f, hit)
 			bind(hit.MouseButton1Click, function()
-				f.BackgroundColor3 = T.Accent
+				f.BackgroundColor3 = T.Accent:Lerp(T.Item, 0.6)
 				tw(f, MED, { BackgroundColor3 = T.Hover })
 				if o.Callback then task.spawn(o.Callback) end
 			end)
@@ -767,21 +847,21 @@ function NeoHub:CreateWindow(cfg)
 				searchIndex[#searchIndex + 1] = { name = tostring(bo.Name or "Button"), path = ctxPath, tab = t, sub = ctxSub, frame = row }
 				local b = make("TextButton", {
 					Text = bo.Name or "Button", Font = Enum.Font.GothamBold, TextSize = 12, TextTruncate = Enum.TextTruncate.AtEnd,
-					BackgroundColor3 = style == "Danger" and Color3.fromRGB(200, 40, 60) or (style == "Accent" and T.Accent or T.Item),
+					BackgroundColor3 = style == "Danger" and Color3.fromRGB(200, 40, 60) or (style == "Accent" and T.Accent or T.Btn),
 					Size = UDim2.new(1 / n, -(6 * (n - 1)) / n, 1, 0), Parent = row,
 				})
 				corner(b, 8)
 				if style == "Accent" then
-					themed(function(a) b.BackgroundColor3 = a end)
+					themed(function(a) b.BackgroundColor3 = a; b.TextColor3 = onColor(a) end)
 				elseif style ~= "Danger" then
-					stroke(b, T.Hover, 1, 0.3)
+					stroke(b, T.BtnH, 1, 0.3)
 				end
 				local colored = style == "Accent" or style == "Danger"
 				bind(b.MouseEnter, function()
-					if colored then tw(b, FAST, { BackgroundTransparency = 0.2 }) else tw(b, FAST, { BackgroundColor3 = T.Hover }) end
+					if colored then tw(b, FAST, { BackgroundTransparency = 0.2 }) else tw(b, FAST, { BackgroundColor3 = T.BtnH }) end
 				end)
 				bind(b.MouseLeave, function()
-					if colored then tw(b, FAST, { BackgroundTransparency = 0 }) else tw(b, FAST, { BackgroundColor3 = T.Item }) end
+					if colored then tw(b, FAST, { BackgroundTransparency = 0 }) else tw(b, FAST, { BackgroundColor3 = T.Btn }) end
 				end)
 				bind(b.MouseButton1Click, function()
 					local sc = b:FindFirstChildOfClass("UIScale") or make("UIScale", { Parent = b })
@@ -804,20 +884,23 @@ function NeoHub:CreateWindow(cfg)
 			label(f, o.Name or "Toggle", 70)
 			local track = make("Frame", { Size = UDim2.fromOffset(38, 20), Position = UDim2.new(1, -50, 0.5, -10), BackgroundColor3 = T.Track, Parent = f })
 			corner(track, 10)
-			local knob = make("Frame", { Size = UDim2.fromOffset(14, 14), Position = UDim2.fromOffset(3, 3), BackgroundColor3 = Color3.new(1, 1, 1), Parent = track })
+			local knob = make("Frame", { Size = UDim2.fromOffset(14, 14), Position = UDim2.fromOffset(3, 3), BackgroundColor3 = onColor(T.Track), Parent = track })
 			corner(knob, 7)
 			local hit = make("TextButton", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Parent = f })
 			hoverFx(f, hit)
 			local function set(v, silent)
 				state = v
 				tw(track, FAST, { BackgroundColor3 = v and T.Accent or T.Track })
-				tw(knob, FAST, { Position = v and UDim2.fromOffset(21, 3) or UDim2.fromOffset(3, 3) })
+				tw(knob, FAST, { Position = v and UDim2.fromOffset(21, 3) or UDim2.fromOffset(3, 3), BackgroundColor3 = v and onColor(T.Accent) or onColor(T.Track) })
 				if not silent then
 					if not o.NoSave then data[flag] = v; queueSave() end
 					if o.Callback then task.spawn(o.Callback, v) end
 				end
 			end
-			themed(function(a) if state then track.BackgroundColor3 = a end end)
+			themed(function(a)
+				if state then track.BackgroundColor3 = a end
+				knob.BackgroundColor3 = state and onColor(a) or onColor(T.Track)
+			end)
 			bind(hit.MouseButton1Click, function() set(not state) end)
 			set(state, true)
 			if o.Callback and not o.NoSave then task.spawn(o.Callback, state) end
@@ -906,7 +989,7 @@ function NeoHub:CreateWindow(cfg)
 			local btns = {}
 			local function refresh()
 				selLbl.Text = tostring(sel or "...")
-				for n, b in pairs(btns) do b.TextColor3 = (n == sel) and T.Accent or T.Text end
+				for n, b in pairs(btns) do b.TextColor3 = (n == sel) and readable(T.Accent) or T.Text end
 			end
 			themed(function() refresh() end)
 			local function openH()
@@ -1091,7 +1174,7 @@ function NeoHub:CreateWindow(cfg)
 		function Tab:AddKeybind(o)
 			local f = item(38, o.Name or "Phím tắt")
 			label(f, o.Name or "Phím tắt", 130)
-			local kb = make("TextButton", { Font = Enum.Font.GothamBold, TextSize = 12, BackgroundColor3 = T.Hover, Size = UDim2.fromOffset(100, 26), Position = UDim2.new(1, -112, 0.5, -13), Parent = f })
+			local kb = make("TextButton", { Font = Enum.Font.GothamBold, TextSize = 12, BackgroundColor3 = T.Btn, Size = UDim2.fromOffset(100, 26), Position = UDim2.new(1, -112, 0.5, -13), Parent = f })
 			corner(kb, 6)
 			tint(stroke(kb, T.Accent, 1, 0.55), "Color")
 			local key, listening = o.Default, false
@@ -1153,13 +1236,13 @@ function NeoHub:CreateWindow(cfg)
 			if curSub == sb then return end
 			if curSub then
 				curSub.page.Visible = false
-				tw(curSub.btn, FAST, { BackgroundColor3 = T.Item, TextColor3 = T.Sub })
+				tw(curSub.btn, FAST, { BackgroundColor3 = T.Btn, TextColor3 = T.Sub })
 			end
 			curSub = sb
 			sb.page.Position = UDim2.fromOffset(0, 40)
 			sb.page.Visible = true
 			tw(sb.page, MED, { Position = UDim2.fromOffset(0, 36) })
-			tw(sb.btn, FAST, { BackgroundColor3 = T.Accent, TextColor3 = Color3.new(1, 1, 1) })
+			tw(sb.btn, FAST, { BackgroundColor3 = T.Accent, TextColor3 = onColor(T.Accent) })
 		end
 
 		function Tab:CreateSubTab(subName)
@@ -1168,7 +1251,7 @@ function NeoHub:CreateWindow(cfg)
 				subBar = make("ScrollingFrame", { Size = UDim2.new(1, 0, 0, 30), BackgroundTransparency = 1, ScrollBarThickness = 0, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.X, ScrollingDirection = Enum.ScrollingDirection.X, Parent = root })
 				make("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder, Parent = subBar })
 			end
-			local sbtn = make("TextButton", { Text = subName, Font = Enum.Font.GothamBold, TextSize = 12, TextColor3 = T.Sub, BackgroundColor3 = T.Item, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.new(0, 0, 1, 0), LayoutOrder = orderOf(data["__sub:" .. name], subName, #t.subs), Parent = subBar })
+			local sbtn = make("TextButton", { Text = subName, Font = Enum.Font.GothamBold, TextSize = 12, TextColor3 = T.Sub, BackgroundColor3 = T.Btn, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.new(0, 0, 1, 0), LayoutOrder = orderOf(data["__sub:" .. name], subName, #t.subs), Parent = subBar })
 			corner(sbtn, 8)
 			make("UIPadding", { PaddingLeft = UDim.new(0, 14), PaddingRight = UDim.new(0, 14), Parent = sbtn })
 			local spage = make("ScrollingFrame", { Position = UDim2.fromOffset(0, 36), Size = UDim2.new(1, 0, 1, -36), BackgroundTransparency = 1, ScrollBarThickness = 2, ScrollBarImageColor3 = T.Accent, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, Visible = false, Parent = root })
@@ -1179,7 +1262,7 @@ function NeoHub:CreateWindow(cfg)
 			sb.pick = function() selectSub(sb) end
 			t.subs[#t.subs + 1] = sb
 			searchIndex[#searchIndex + 1] = { name = subName, path = "Mục con · " .. name, tab = t, sub = sb }
-			themed(function(a) if curSub == sb then sbtn.BackgroundColor3 = a end end)
+			themed(function(a) if curSub == sb then sbtn.BackgroundColor3 = a; sbtn.TextColor3 = onColor(a) end end)
 			bind(sbtn.MouseButton1Click, function() if not sb.suppress then selectSub(sb) end end)
 			enableReorder(sb, t.subs, false, function()
 				local names = {}
@@ -1187,8 +1270,8 @@ function NeoHub:CreateWindow(cfg)
 				data["__sub:" .. name] = names
 				queueSave()
 			end)
-			bind(sbtn.MouseEnter, function() if curSub ~= sb then tw(sbtn, FAST, { BackgroundColor3 = T.Hover }) end end)
-			bind(sbtn.MouseLeave, function() if curSub ~= sb then tw(sbtn, FAST, { BackgroundColor3 = T.Item }) end end)
+			bind(sbtn.MouseEnter, function() if curSub ~= sb then tw(sbtn, FAST, { BackgroundColor3 = T.BtnH }) end end)
+			bind(sbtn.MouseLeave, function() if curSub ~= sb then tw(sbtn, FAST, { BackgroundColor3 = T.Btn }) end end)
 			if not curSub then selectSub(sb) end
 
 			local prefix = name .. ">" .. subName
@@ -1213,6 +1296,7 @@ function NeoHub:CreateWindow(cfg)
 	function Window:CreateSettingsTab(name)
 		local tab = Window:CreateTab(name or "Settings")
 		local colorT = tab:CreateSubTab("Màu sắc")
+		local themeT = tab:CreateSubTab("Màu giao diện")
 		local uiT = tab:CreateSubTab("Giao diện")
 		local cfgT = tab:CreateSubTab("Cấu hình")
 		local miscT = tab:CreateSubTab("Khác")
@@ -1261,6 +1345,34 @@ function NeoHub:CreateWindow(cfg)
 		sr = colorT:AddSlider({ Name = "Đỏ (R)", Flag = "__r", Min = 0, Max = 255, Default = math.floor(manual.R * 255 + 0.5), Callback = fromSliders })
 		sg = colorT:AddSlider({ Name = "Xanh lá (G)", Flag = "__g", Min = 0, Max = 255, Default = math.floor(manual.G * 255 + 0.5), Callback = fromSliders })
 		sb = colorT:AddSlider({ Name = "Xanh dương (B)", Flag = "__b", Min = 0, Max = 255, Default = math.floor(manual.B * 255 + 0.5), Callback = fromSliders })
+
+		--// MÀU GIAO DIỆN (nền, khung, nút, chữ)
+		themeT:AddInfo({ Title = "Tùy chỉnh màu giao diện", Text = "Kéo bảng màu để đổi từng phần. Chữ trên nút / công tắc tự sáng hoặc tối theo màu chủ đạo để luôn đọc được." })
+		local pickers = {}
+		local ROLE_UI = {
+			{ "BG", "Nền menu" }, { "Panel", "Nền thanh bên & thanh trên (mục chính)" }, { "Item", "Nền khung chức năng (mục con & chính)" },
+			{ "Btn", "Nút & thẻ mục con" }, { "Text", "Màu chữ" },
+		}
+		for _, ru in ipairs(ROLE_UI) do
+			local r = ru[1]
+			pickers[r] = themeT:AddColorPicker({
+				Name = ru[2], Default = T[r],
+				Callback = function(c) custom[r] = q(c); repaint() end,
+			})
+			reg["__c_" .. r] = {
+				Get = function() return custom[r] and toHex(custom[r]) or nil end,
+				Set = function(_, v)
+					custom[r] = fromHex(v)
+					repaint()
+					if pickers[r] then pickers[r]:Set(T[r], true) end
+				end,
+			}
+		end
+		themeT:AddButton({ Name = "Đặt lại màu giao diện", Callback = function()
+			for _, ru in ipairs(ROLE_UI) do custom[ru[1]] = nil; data["__c_" .. ru[1]] = nil end
+			repaint()
+			for _, ru in ipairs(ROLE_UI) do pickers[ru[1]]:Set(T[ru[1]], true) end
+		end })
 
 		--// GIAO DIỆN
 		uiT:AddSection("Hiển thị")
