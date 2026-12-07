@@ -1093,7 +1093,7 @@ function NeoHub:CreateWindow(cfg)
 			label(f, o.Name or "Dropdown", 130)
 			local selLbl = make("TextLabel", { Text = tostring(sel or "..."), TextXAlignment = Enum.TextXAlignment.Right, TextTruncate = Enum.TextTruncate.AtEnd, Position = UDim2.new(1, -168, 0, 0), Size = UDim2.fromOffset(140, 38), Parent = f })
 			tint(selLbl, "TextColor3")
-			local arrow = make("TextLabel", { Text = "▾", TextSize = 14, TextColor3 = T.Sub, Position = UDim2.new(1, -26, 0, 0), Size = UDim2.fromOffset(18, 38), Parent = f })
+			local arrow = make("TextLabel", { Text = "v", Font = Enum.Font.GothamBold, TextSize = 12, TextColor3 = T.Sub, Position = UDim2.new(1, -26, 0, 0), Size = UDim2.fromOffset(18, 38), Parent = f })
 			local hit = make("TextButton", { Size = UDim2.new(1, 0, 0, 38), BackgroundTransparency = 1, Parent = f })
 			hoverFx(f, hit)
 
@@ -1208,12 +1208,13 @@ function NeoHub:CreateWindow(cfg)
 
 		function Tab:AddTextbox(o)
 			local f = item(38, o.Name or "Textbox", o)
-			label(f, o.Name or "Textbox", 180)
+			local tbLbl = label(f, o.Name or "Textbox", 180)
+			tbLbl.Size = UDim2.new(0.42, -12, 0, 38)
 			local box = make("TextBox", {
 				Text = o.Default or "", PlaceholderText = o.Placeholder or "...", PlaceholderColor3 = T.Sub,
 				ClearTextOnFocus = false, TextColor3 = T.Text, Font = Enum.Font.GothamMedium, TextSize = 12,
 				TextXAlignment = Enum.TextXAlignment.Left, BackgroundColor3 = T.Hover,
-				Size = UDim2.fromOffset(160, 26), Position = UDim2.new(1, -172, 0.5, -13), Parent = f,
+				Size = UDim2.new(0.58, -12, 0, 26), Position = UDim2.new(0.42, 0, 0.5, -13), Parent = f,
 			})
 			corner(box, 6)
 			make("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8), Parent = box })
@@ -2375,9 +2376,20 @@ function Library:CreateWindow(options)
 				return PageObj
 			end
 			local sub = nt:CreateSubTab(tostring(pageName))
+			local colL, colR
 			function PageObj:CreateSection(sectionName, side)
-				sub:AddSection(tostring(sectionName))
-				return BuildElements(Window, sub, tostring(tabName) .. ">" .. tostring(pageName) .. ">" .. tostring(sectionName))
+				if not colL then colL, colR = sub:CreateColumns({ Ratio = 0.5 }) end
+				local target
+				if side == "Left" or side == "left" then
+					target = colL
+				elseif side == "Right" or side == "right" then
+					target = colR
+				else
+					target = PageObj.Left and colL or colR
+					PageObj.Left = not PageObj.Left
+				end
+				target:AddSection(tostring(sectionName))
+				return BuildElements(Window, target, tostring(tabName) .. ">" .. tostring(pageName) .. ">" .. tostring(sectionName))
 			end
 			return PageObj
 		end
