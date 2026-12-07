@@ -122,6 +122,10 @@ function NeoHub:CreateWindow(cfg)
 	end
 	local meta = readJson(pdir .. "/_meta.json") or {}
 	local function writeMeta() return writeJson(pdir .. "/_meta.json", meta) end
+	if type(meta.toggleKey) == "string" then
+		local okK, kc = pcall(function() return Enum.KeyCode[meta.toggleKey] end)
+		if okK and kc then toggleKey = kc end
+	end
 	local function listProfiles()
 		local out = {}
 		if not (hasFS and canList) then return out end
@@ -324,6 +328,7 @@ function NeoHub:CreateWindow(cfg)
 	make("UIPadding", { PaddingTop = UDim.new(0, 6), PaddingBottom = UDim.new(0, 6), PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 6), Parent = icoBtn })
 
 	local open = false
+	local capturing = false -- đang bắt phím mới thì không bật/tắt menu
 	local function setOpen(v)
 		open = v
 		if v then
@@ -382,7 +387,7 @@ function NeoHub:CreateWindow(cfg)
 	bind(minBtn.MouseButton1Click, function() setOpen(false) end)
 	bind(closeBtn.MouseButton1Click, function() setOpen(false); task.delay(0.3, function() gui:Destroy() end) end)
 	bind(UIS.InputBegan, function(i, gp)
-		if not gp and i.KeyCode == toggleKey then setOpen(not open) end
+		if not gp and not capturing and i.KeyCode == toggleKey then setOpen(not open) end
 	end)
 
 	--// TỰ ĐỔI MÀU MỖI 1 GIÂY
@@ -1068,6 +1073,80 @@ function NeoHub:CreateWindow(cfg)
 			}
 		end
 
+		function Tab:AddInfo(o)
+			o = o or {}
+			local f = item(60)
+			local top = 10
+			if o.Title then
+				top = 28
+				tint(make("TextLabel", { Text = o.Title, Font = Enum.Font.GothamBold, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(12, 8), Size = UDim2.new(1, -24, 0, 16), Parent = f }), "TextColor3")
+			end
+			local body = make("TextLabel", { Text = o.Text or "", TextColor3 = T.Sub, TextSize = 12, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, Position = UDim2.fromOffset(12, top), Size = UDim2.new(1, -24, 0, 10), Parent = f })
+			local function fit() f.Size = UDim2.new(1, 0, 0, top + math.max(body.TextBounds.Y, 14) + 10) end
+			bind(body:GetPropertyChangedSignal("TextBounds"), fit)
+			fit()
+			return { Set = function(_, txt) body.Text = tostring(txt) end }
+		end
+
+		function Tab:AddKeybind(o)
+			local f = item(38, o.Name or "Phím tắt")
+			label(f, o.Name or "Phím tắt", 130)
+			local kb = make("TextButton", { Font = Enum.Font.GothamBold, TextSize = 12, BackgroundColor3 = T.Hover, Size = UDim2.fromOffset(100, 26), Position = UDim2.new(1, -112, 0.5, -13), Parent = f })
+			corner(kb, 6)
+			tint(stroke(kb, T.Accent, 1, 0.55), "Color")
+			local key, listening = o.Default, false
+			local function show() kb.Text = key and key.Name or "Chưa gán" end
+			show()
+			bind(kb.MouseButton1Click, function()
+				if listening then return end
+				listening, capturing = true, true
+				kb.Text = "Nhấn phím..."
+			end)
+			bind(UIS.InputBegan, function(i)
+				if not listening or i.UserInputType ~= Enum.UserInputType.Keyboard then return end
+				listening = false
+				task.defer(function() capturing = false end)
+				if i.KeyCode ~= Enum.KeyCode.Escape then
+					key = i.KeyCode
+					if o.Callback then task.spawn(o.Callback, key) end
+				end
+				show()
+			end)
+			return { Get = function() return key end }
+		end
+
+		-- Chia mục thành 2 cột: local L, R = tab:CreateColumns({ Ratio = 0.6, LeftTitle = "Chức năng", RightTitle = "Info" })
+		function Tab:CreateColumns(o)
+			o = o or {}
+			local ratio = math.clamp(tonumber(o.Ratio) or 0.5, 0.25, 0.75)
+			local holder = make("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, Parent = curPage })
+			make("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 8), VerticalAlignment = Enum.VerticalAlignment.Top, SortOrder = Enum.SortOrder.LayoutOrder, Parent = holder })
+			local function col(w, order)
+				local c = make("Frame", { Size = UDim2.new(w, -4, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, LayoutOrder = order, Parent = holder })
+				make("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder, Parent = c })
+				return c
+			end
+			local basePrefix = curPrefix
+			local function proxy(c, tag)
+				return setmetatable({}, { __index = function(_, k)
+					local fn = Tab[k]
+					if k == "CreateSubTab" or k == "CreateColumns" or type(fn) ~= "function" then return nil end
+					return function(_, ...)
+						local op, opf = curPage, curPrefix
+						curPage, curPrefix = c, basePrefix .. "#" .. tag
+						local r = table.pack(pcall(fn, Tab, ...))
+						curPage, curPrefix = op, opf
+						if not r[1] then error(r[2], 0) end
+						return table.unpack(r, 2, r.n)
+					end
+				end })
+			end
+			local L, R = proxy(col(ratio, 1), "L"), proxy(col(1 - ratio, 2), "R")
+			if o.LeftTitle then L:AddSection(o.LeftTitle) end
+			if o.RightTitle then R:AddSection(o.RightTitle) end
+			return L, R
+		end
+
 		--// MỤC CON: Tab:CreateSubTab("Farm") -> dùng giống Tab (AddToggle, AddSlider...)
 		local subBar, curSub
 		local function selectSub(sb)
@@ -1307,6 +1386,16 @@ function NeoHub:CreateWindow(cfg)
 		cfgT:AddLabel("Không tự lưu: chỉ lưu khi bạn bấm Lưu mới / Lưu đè")
 
 		--// KHÁC
+		miscT:AddSection("Phím tắt")
+		miscT:AddKeybind({
+			Name = "Phím ẩn/bật menu", Default = toggleKey,
+			Callback = function(k)
+				toggleKey = k
+				meta.toggleKey = k.Name
+				local saved = writeMeta()
+				Window:Notify({ Text = "Phím ẩn/bật menu: " .. k.Name .. (saved and "" or " (không ghi được file)") })
+			end,
+		})
 		miscT:AddSection("Menu")
 		miscT:AddButton({ Name = "Đặt lại vị trí icon", Callback = function()
 			meta.icoX, meta.icoY = nil, nil
