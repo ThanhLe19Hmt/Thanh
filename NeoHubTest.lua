@@ -19,9 +19,9 @@ local T = {
 	Sub = Color3.fromRGB(128, 128, 138),
 }
 
-local FAST = TweenInfo.new(0.16, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+local FAST = TweenInfo.new(0.2, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 local MED = TweenInfo.new(0.35, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
-local DRAG = TweenInfo.new(0.06, Enum.EasingStyle.Linear)
+local DRAG = TweenInfo.new(0.14, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 
 local hasFS = type(writefile) == "function" and type(readfile) == "function" and type(isfile) == "function"
 	and type(makefolder) == "function" and type(isfolder) == "function"
@@ -233,7 +233,9 @@ function NeoHub:CreateWindow(cfg)
 	local titleLbl = make("TextLabel", { Text = title, Font = Enum.Font.GothamBlack, TextSize = 20, TextColor3 = Color3.new(1, 1, 1), TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(16, 0), Size = UDim2.new(0, 120, 1, 0), Parent = top })
 	tgrad(grad(titleLbl, T.Accent2, T.Accent, 0), true)
 	titleLbl.Position = UDim2.fromOffset(42, 0)
-	make("ImageLabel", { Image = icon, BackgroundTransparency = 1, ScaleType = Enum.ScaleType.Fit, Size = UDim2.fromOffset(24, 24), Position = UDim2.new(0, 12, 0.5, -12), Parent = top })
+	local logo = make("ImageLabel", { Image = icon, BackgroundColor3 = T.Hover, ScaleType = Enum.ScaleType.Crop, Size = UDim2.fromOffset(26, 26), Position = UDim2.new(0, 12, 0.5, -13), Parent = top })
+	make("UICorner", { CornerRadius = UDim.new(0.5, 0), Parent = logo })
+	tint(stroke(logo, T.Accent, 1.2, 0.2), "Color")
 	make("TextLabel", { Text = cfg.Subtitle or "v1.1", TextColor3 = T.Sub, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(120, 2), Size = UDim2.new(0, 60, 1, 0), Parent = top })
 	local line = make("Frame", { Position = UDim2.fromOffset(0, 42), Size = UDim2.new(1, 0, 0, 1), BackgroundColor3 = T.Accent, Parent = main })
 	tint(line, "BackgroundColor3")
