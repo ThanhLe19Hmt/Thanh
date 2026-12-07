@@ -506,6 +506,7 @@ function NeoHub:CreateWindow(cfg)
 	local function enableReorder(it, list, vertical, onDone)
 		local btn = it.btn
 		local pressed, dragging, startPos, t0, ghost, baseAbs, sz = false, false, nil, 0, nil, nil, nil
+		local lastLo, lastDir, lastSwap = nil, 0, 0
 		bind(btn.InputBegan, function(i)
 			if isPress(i) then pressed, dragging, startPos, t0 = true, false, i.Position, os.clock() end
 		end)
@@ -518,6 +519,7 @@ function NeoHub:CreateWindow(cfg)
 				dragging = true
 				table.sort(list, function(a, b) return a.btn.LayoutOrder < b.btn.LayoutOrder end)
 				baseAbs, sz = btn.AbsolutePosition, btn.AbsoluteSize
+				lastLo, lastDir, lastSwap = (vertical and baseAbs.Y or baseAbs.X), 0, 0
 				ghost = btn:Clone()
 				ghost.AutomaticSize = Enum.AutomaticSize.None
 				ghost.Size = UDim2.fromOffset(sz.X, sz.Y)
@@ -533,20 +535,30 @@ function NeoHub:CreateWindow(cfg)
 			local nx = vertical and baseAbs.X or (baseAbs.X + d.X)
 			local ny = vertical and (baseAbs.Y + d.Y) or baseAbs.Y
 			tw(ghost, DRAG, { Position = UDim2.fromOffset(nx, ny) })
-			local c = vertical and (ny + sz.Y / 2) or (nx + sz.X / 2)
-			local idx = 1
-			for _, o in ipairs(list) do
-				if o ~= it then
-					local p, z = o.btn.AbsolutePosition, o.btn.AbsoluteSize
-					local oc = vertical and (p.Y + z.Y / 2) or (p.X + z.X / 2)
-					if oc < c then idx += 1 end
-				end
-			end
+			-- chạm vào nền của mục bên cạnh là đổi chỗ (theo hướng kéo, có nghỉ ngắn chống nhấp nháy)
+			local lo = vertical and ny or nx
+			local hi = lo + (vertical and sz.Y or sz.X)
+			if lo ~= lastLo then lastDir = lo > lastLo and 1 or -1; lastLo = lo end
 			local cur = table.find(list, it)
-			if cur and cur ~= idx then
-				table.remove(list, cur)
-				table.insert(list, idx, it)
-				for k, o in ipairs(list) do o.btn.LayoutOrder = k end
+			if cur and lastDir ~= 0 and os.clock() - lastSwap > 0.12 then
+				local tgt
+				local o = list[cur + lastDir]
+				if o then
+					local p, z = o.btn.AbsolutePosition, o.btn.AbsoluteSize
+					local os0 = vertical and p.Y or p.X
+					local oe = os0 + (vertical and z.Y or z.X)
+					if lastDir > 0 then
+						if hi > os0 + 3 then tgt = cur + 1 end
+					elseif lo < oe - 3 then
+						tgt = cur - 1
+					end
+				end
+				if tgt then
+					table.remove(list, cur)
+					table.insert(list, tgt, it)
+					for k, x in ipairs(list) do x.btn.LayoutOrder = k end
+					lastSwap = os.clock()
+				end
 			end
 		end)
 		bind(UIS.InputEnded, function(i)
