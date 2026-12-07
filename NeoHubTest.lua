@@ -229,9 +229,9 @@ function NeoHub:CreateWindow(cfg)
 	--// TOP BAR
 	local top = bg(make("Frame", { Size = UDim2.new(1, 0, 0, 42), BackgroundColor3 = T.Panel, Parent = main }))
 	local titleLbl = make("TextLabel", { Text = title, Font = Enum.Font.GothamBlack, TextSize = 20, TextColor3 = Color3.new(1, 1, 1), TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(16, 0), Size = UDim2.new(0, 120, 1, 0), Parent = top })
-	titleLbl.Position = UDim2.fromOffset(28, 0)
-	tint(make("Frame", { Size = UDim2.fromOffset(6, 16), Position = UDim2.new(0, 14, 0.5, -8), BackgroundColor3 = T.Accent, Parent = top }), "BackgroundColor3")
-	make("TextLabel", { Text = cfg.Subtitle or "v1.1", TextColor3 = T.Sub, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(106, 2), Size = UDim2.new(0, 60, 1, 0), Parent = top })
+	titleLbl.Position = UDim2.fromOffset(42, 0)
+	make("ImageLabel", { Image = icon, BackgroundTransparency = 1, ScaleType = Enum.ScaleType.Fit, Size = UDim2.fromOffset(24, 24), Position = UDim2.new(0, 12, 0.5, -12), Parent = top })
+	make("TextLabel", { Text = cfg.Subtitle or "v1.1", TextColor3 = T.Sub, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(120, 2), Size = UDim2.new(0, 60, 1, 0), Parent = top })
 	local line = make("Frame", { Position = UDim2.fromOffset(0, 42), Size = UDim2.new(1, 0, 0, 1), BackgroundColor3 = T.Accent, Parent = main })
 	tint(line, "BackgroundColor3")
 	line.BackgroundTransparency = 0.45
@@ -311,8 +311,8 @@ function NeoHub:CreateWindow(cfg)
 	end
 
 	--// ICON (khi ẩn menu)
-	local icoBtn = make("ImageButton", { Name = "NeoIcon", Image = icon, Size = UDim2.fromOffset(56, 56), Position = UDim2.new(0, 24, 0.5, -28), BackgroundColor3 = T.BG, ImageTransparency = 1, BackgroundTransparency = 1, Visible = false, ScaleType = Enum.ScaleType.Fit, Parent = gui })
-	corner(icoBtn, 16)
+	local icoBtn = make("ImageButton", { Name = "NeoIcon", Image = icon, Size = UDim2.fromOffset(56, 56), AnchorPoint = Vector2.new(0.5, 0.5), Position = (tonumber(meta.icoX) and tonumber(meta.icoY)) and UDim2.fromScale(math.clamp(meta.icoX, 0.02, 0.98), math.clamp(meta.icoY, 0.03, 0.97)) or UDim2.new(0, 52, 0.5, 0), BackgroundColor3 = T.BG, ImageTransparency = 1, BackgroundTransparency = 1, Visible = false, ScaleType = Enum.ScaleType.Fit, Parent = gui })
+	make("UICorner", { CornerRadius = UDim.new(0.5, 0), Parent = icoBtn })
 	local icoStroke = stroke(icoBtn, T.Accent, 1.5, 1)
 	tint(icoStroke, "Color")
 	local icoScale = make("UIScale", { Parent = icoBtn })
@@ -361,7 +361,14 @@ function NeoHub:CreateWindow(cfg)
 			if dragging and isPress(i) then
 				dragging = false
 				tw(icoScale, FAST, { Scale = 1 })
-				if not moved then setOpen(true) end
+				if not moved then setOpen(true)
+				else
+					local c, g = icoBtn.AbsolutePosition + icoBtn.AbsoluteSize / 2, gui.AbsoluteSize
+					meta.icoX = math.clamp(c.X / g.X, 0.02, 0.98)
+					meta.icoY = math.clamp(c.Y / g.Y, 0.03, 0.97)
+					icoBtn.Position = UDim2.fromScale(meta.icoX, meta.icoY)
+					writeMeta()
+				end
 			end
 		end)
 	end
@@ -554,7 +561,7 @@ function NeoHub:CreateWindow(cfg)
 		local sBox = make("TextBox", {
 			Text = "", PlaceholderText = "🔎 Tìm tính năng...", PlaceholderColor3 = T.Sub, ClearTextOnFocus = false,
 			TextColor3 = T.Text, Font = Enum.Font.GothamMedium, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left,
-			BackgroundColor3 = T.Item, Position = UDim2.fromOffset(158, 8), Size = UDim2.new(1, -240, 0, 26), Parent = top,
+			BackgroundColor3 = T.Item, Position = UDim2.fromOffset(186, 8), Size = UDim2.new(1, -268, 0, 26), Parent = top,
 		})
 		corner(sBox, 8)
 		make("UIPadding", { PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10), Parent = sBox })
@@ -653,7 +660,7 @@ function NeoHub:CreateWindow(cfg)
 		local btn = make("TextButton", { Text = string.upper(name), TextSize = 12, TextColor3 = T.Sub, TextXAlignment = Enum.TextXAlignment.Left, Font = Enum.Font.GothamBold, Size = UDim2.new(1, 0, 0, 34), BackgroundColor3 = T.Hover, BackgroundTransparency = 1, LayoutOrder = orderOf(data.__tabOrder, name, #tabs), Parent = tabList })
 		corner(btn, 8)
 		make("UIPadding", { PaddingLeft = UDim.new(0, 14), Parent = btn })
-		local ind = make("Frame", { Size = UDim2.fromOffset(2, 0), AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 0, 0.5, 0), BackgroundColor3 = T.Accent, Parent = btn })
+		local ind = make("Frame", { Size = UDim2.fromOffset(2, 0), AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, -14, 0.5, 0), BackgroundColor3 = T.Accent, Parent = btn })
 		corner(ind, 2)
 		tint(ind, "BackgroundColor3")
 
@@ -1212,6 +1219,11 @@ function NeoHub:CreateWindow(cfg)
 
 		--// KHÁC
 		miscT:AddSection("Menu")
+		miscT:AddButton({ Name = "Đặt lại vị trí icon", Callback = function()
+			meta.icoX, meta.icoY = nil, nil
+			writeMeta()
+			icoBtn.Position = UDim2.new(0, 52, 0.5, 0)
+		end })
 		miscT:AddButton({ Name = "Hủy UI", Callback = function() Window:Destroy() end })
 		return tab
 	end
