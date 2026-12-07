@@ -931,7 +931,7 @@ function NeoHub:CreateWindow(cfg)
 		local function flagOf(o) return o.Flag or (curPrefix .. ":" .. tostring(o.Name or "?")) end
 
 		function Tab:AddSection(txt)
-			local l = make("TextLabel", { Text = "// " .. string.upper(txt), Font = Enum.Font.GothamBold, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.new(1, 0, 0, 20), Parent = curPage })
+			local l = make("TextLabel", { Text = string.upper(txt), Font = Enum.Font.GothamBold, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.new(1, 0, 0, 20), Parent = curPage })
 			tint(l, "TextColor3")
 			make("UIPadding", { PaddingLeft = UDim.new(0, 4), Parent = l })
 		end
@@ -1314,11 +1314,12 @@ function NeoHub:CreateWindow(cfg)
 				top = 28
 				tint(make("TextLabel", { Text = o.Title, Font = Enum.Font.GothamBold, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(12, 8), Size = UDim2.new(1, -24, 0, 16), Parent = f }), "TextColor3")
 			end
-			local body = make("TextLabel", { Text = o.Text or "", TextColor3 = T.Sub, TextSize = 12, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, Position = UDim2.fromOffset(12, top), Size = UDim2.new(1, -24, 0, 10), Parent = f })
-			local function fit() f.Size = UDim2.new(1, 0, 0, top + math.max(body.TextBounds.Y, 14) + 10) end
+			local body = make("TextLabel", { Text = o.Text or "", TextColor3 = T.Sub, TextSize = 12, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, Position = UDim2.fromOffset(12, top), Size = UDim2.new(1, -24, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, LineHeight = 1.15, Parent = f })
+			local function fit() f.Size = UDim2.new(1, 0, 0, top + math.max(body.AbsoluteSize.Y, body.TextBounds.Y, 14) + 10) end
 			bind(body:GetPropertyChangedSignal("TextBounds"), fit)
+			bind(body:GetPropertyChangedSignal("AbsoluteSize"), fit)
 			fit()
-			return { Frame = f, Body = body, Set = function(_, txt) body.Text = tostring(txt) end }
+			return { Frame = f, Body = body, Set = function(_, txt) body.Text = tostring(txt); task.defer(fit) end }
 		end
 
 		function Tab:AddKeybind(o)
