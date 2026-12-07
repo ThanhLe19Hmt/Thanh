@@ -1381,6 +1381,27 @@ function NeoHub:CreateWindow(cfg)
 			return L, R
 		end
 
+		-- Nhóm riêng (mỗi section 1 khối độc lập, thêm phần tử vào sau vẫn nằm đúng dưới tiêu đề của nó)
+		function Tab:CreateGroup(title)
+			local g = make("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, Parent = curPage })
+			make("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder, Parent = g })
+			local bp, bs, bpath = curPrefix, ctxSub, ctxPath
+			local P = setmetatable({}, { __index = function(_, k)
+				local fn = Tab[k]
+				if k == "CreateSubTab" or k == "CreateColumns" or k == "CreateGroup" or type(fn) ~= "function" then return nil end
+				return function(_, ...)
+					local op, opf, os_, opath = curPage, curPrefix, ctxSub, ctxPath
+					curPage, curPrefix, ctxSub, ctxPath = g, bp, bs, bpath
+					local r = table.pack(pcall(fn, Tab, ...))
+					curPage, curPrefix, ctxSub, ctxPath = op, opf, os_, opath
+					if not r[1] then error(r[2], 0) end
+					return table.unpack(r, 2, r.n)
+				end
+			end })
+			if title then P:AddSection(title) end
+			return P
+		end
+
 		--// MỤC CON: Tab:CreateSubTab("Farm") -> dùng giống Tab (AddToggle, AddSlider...)
 		local subBar, curSub
 		local function selectSub(sb)
@@ -2390,8 +2411,8 @@ function Library:CreateWindow(options)
 					target = PageObj.Left and colL or colR
 					PageObj.Left = not PageObj.Left
 				end
-				target:AddSection(tostring(sectionName))
-				return BuildElements(Window, target, tostring(tabName) .. ">" .. tostring(pageName) .. ">" .. tostring(sectionName))
+				local grp = target:CreateGroup(tostring(sectionName))
+				return BuildElements(Window, grp, tostring(tabName) .. ">" .. tostring(pageName) .. ">" .. tostring(sectionName))
 			end
 			return PageObj
 		end
