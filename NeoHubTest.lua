@@ -1090,8 +1090,10 @@ function NeoHub:CreateWindow(cfg)
 			local visCount = #opts
 			local f = item(38, o.Name or "Dropdown", o)
 			f.ClipsDescendants = true
-			label(f, o.Name or "Dropdown", 130)
-			local selLbl = make("TextLabel", { Text = tostring(sel or "..."), TextXAlignment = Enum.TextXAlignment.Right, TextTruncate = Enum.TextTruncate.AtEnd, Position = UDim2.new(1, -168, 0, 0), Size = UDim2.fromOffset(140, 38), Parent = f })
+			local ddLbl = label(f, o.Name or "Dropdown", 130)
+			ddLbl.Size = UDim2.new(0.42, -12, 0, 38)
+			ddLbl.TextTruncate = Enum.TextTruncate.AtEnd
+			local selLbl = make("TextLabel", { Text = tostring(sel or "..."), TextXAlignment = Enum.TextXAlignment.Right, TextTruncate = Enum.TextTruncate.AtEnd, Position = UDim2.new(0.42, 0, 0, 0), Size = UDim2.new(0.58, -34, 0, 38), Parent = f })
 			tint(selLbl, "TextColor3")
 			local arrow = make("TextLabel", { Text = "v", Font = Enum.Font.GothamBold, TextSize = 12, TextColor3 = T.Sub, Position = UDim2.new(1, -26, 0, 0), Size = UDim2.fromOffset(18, 38), Parent = f })
 			local hit = make("TextButton", { Size = UDim2.new(1, 0, 0, 38), BackgroundTransparency = 1, Parent = f })
