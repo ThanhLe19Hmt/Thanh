@@ -1219,30 +1219,38 @@ function NeoHub:CreateWindow(cfg)
 		end
 
 		function Tab:AddList(o)
-			local top = o.Search and 40 or 8
-			local f = item(top + (o.Height or 180))
-			if o.Search then
-				local box = make("TextBox", {
-					Text = "", PlaceholderText = o.Search, PlaceholderColor3 = T.Sub, ClearTextOnFocus = false,
-					TextColor3 = T.Text, Font = Enum.Font.GothamMedium, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left,
-					BackgroundColor3 = T.Hover, Position = UDim2.fromOffset(8, 8), Size = UDim2.new(1, -16, 0, 26), Parent = f,
-				})
-				corner(box, 6)
-				make("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8), Parent = box })
-				bind(box:GetPropertyChangedSignal("Text"), function() if o.OnSearch then o.OnSearch(box.Text) end end)
-				o.Clear = function() box.Text = "" end
+			local function auto(props)
+				props.Size, props.AutomaticSize, props.BackgroundTransparency = UDim2.new(1, 0, 0, 0), Enum.AutomaticSize.Y, 1
+				return make("Frame", props)
 			end
-			local list = make("ScrollingFrame", { Position = UDim2.fromOffset(0, top), Size = UDim2.new(1, 0, 1, -top - 4), BackgroundTransparency = 1, ScrollBarThickness = 2, ScrollBarImageColor3 = T.Accent, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, Parent = f })
-			tint(list, "ScrollBarImageColor3")
-			make("UIListLayout", { Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder, Parent = list })
-			make("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8), Parent = list })
+			local holder = auto({ Parent = curPage })
+			make("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder, Parent = holder })
+
+			local head = make("Frame", { Size = UDim2.new(1, 0, 0, 30), BackgroundTransparency = 1, LayoutOrder = 1, Parent = holder })
+			tint(make("TextLabel", { Text = o.Title or "", Font = Enum.Font.GothamBold, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(4, 0), Size = UDim2.new(0.45, -4, 1, 0), Parent = head }), "TextColor3")
+			local pick = make("TextButton", { Font = Enum.Font.GothamBold, TextSize = 12, BackgroundColor3 = T.Btn, Position = UDim2.fromScale(0.45, 0), Size = UDim2.fromScale(0.55, 1), Parent = head })
+			corner(pick, 8)
+			tint(stroke(pick, T.Accent, 1, 0.4), "Color")
+			bind(pick.MouseButton1Click, function() if o.OnButton then o.OnButton() end end)
+
+			local box = make("TextBox", {
+				Text = "", PlaceholderText = o.Search or "", PlaceholderColor3 = T.Sub, ClearTextOnFocus = false,
+				TextColor3 = T.Text, Font = Enum.Font.GothamMedium, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left,
+				BackgroundColor3 = T.Item, Size = UDim2.new(1, 0, 0, 30), LayoutOrder = 2, Parent = holder,
+			})
+			corner(box, 8)
+			make("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8), Parent = box })
+			bind(box:GetPropertyChangedSignal("Text"), function() if o.OnSearch then o.OnSearch(box.Text) end end)
+
+			local grid = auto({ LayoutOrder = 3, Parent = holder })
+			make("UIGridLayout", { CellSize = UDim2.new(0.5, -3, 0, 32), CellPadding = UDim2.fromOffset(6, 6), SortOrder = Enum.SortOrder.LayoutOrder, Parent = grid })
+
 			local btns, items = {}, {}
 			local function paint(i)
 				local b, it = btns[i], items[i]
 				b.Text = (it.On and "✓ " or "") .. it.Text
 				b.Font = it.On and Enum.Font.GothamBold or Enum.Font.GothamMedium
-				b.BackgroundColor3 = it.On and T.Accent or T.Hover
-				b.BackgroundTransparency = it.On and 0 or 0.4
+				b.BackgroundColor3 = it.On and T.Accent or T.Btn
 				b.TextColor3 = it.On and onColor(T.Accent) or T.Text
 			end
 			themed(function() for i = 1, #items do paint(i) end end)
@@ -1251,11 +1259,9 @@ function NeoHub:CreateWindow(cfg)
 					items = new
 					for i = 1, #items do
 						if not btns[i] then
-							local b = make("TextButton", { LayoutOrder = i, Size = UDim2.new(1, 0, 0, 26), Parent = list })
-							corner(b, 6)
+							local b = make("TextButton", { LayoutOrder = i, TextSize = 12, Parent = grid })
+							corner(b, 8)
 							btns[i] = b
-							bind(b.MouseEnter, function() tw(b, FAST, { BackgroundTransparency = items[i].On and 0.15 or 0 }) end)
-							bind(b.MouseLeave, function() tw(b, FAST, { BackgroundTransparency = items[i].On and 0 or 0.4 }) end)
 							bind(b.MouseButton1Click, function() if o.OnClick then o.OnClick(items[i]) end end)
 						end
 						btns[i].Visible = true
@@ -1263,8 +1269,8 @@ function NeoHub:CreateWindow(cfg)
 					end
 					for i = #items + 1, #btns do btns[i].Visible = false end
 				end,
-				Top = function() list.CanvasPosition = Vector2.zero end,
-				Clear = function() if o.Clear then o.Clear() end end,
+				SetButton = function(_, text) pick.Text = text end,
+				Clear = function() box.Text = "" end,
 			}
 		end
 
@@ -2394,7 +2400,7 @@ function Library:CreateWindow(options)
 					target = PageObj.Left and colL or colR
 					PageObj.Left = not PageObj.Left
 				end
-				local grp = target:CreateGroup(tostring(sectionName))
+				local grp = target:CreateGroup(sectionName ~= "" and tostring(sectionName) or nil)
 				return BuildElements(Window, grp, tostring(tabName) .. ">" .. tostring(pageName) .. ">" .. tostring(sectionName))
 			end
 			return PageObj
