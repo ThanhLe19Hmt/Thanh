@@ -34,7 +34,7 @@ do
     def("cloneref", function(o) return o end)
     def("keyrelease", function() end)
 end
-local LIB_URL = "https://raw.githubusercontent.com/ThanhLe19Hmt/Thanh/refs/heads/main/MarvenRizLib.lua"
+local LIB_URL = "https://raw.githubusercontent.com/ThanhLe19Hmt/Thanh/refs/heads/main/NeoHub.lua"
 local function fetchLib()
     local body
     for _ = 1, 3 do
@@ -1780,17 +1780,11 @@ conns = {}
 MySaveManager = Library.SaveManager
 
 Window = Library:CreateWindow({
-    Title = "MarvenRiz Hub",
-    Subtitle = "Map : Jood Piece",
-    Size = UDim2.fromOffset(500, 370),
-    AccentColor = Color3.fromRGB(50, 150, 255),
-    SideBarWidth = 120,
-    Logo = "rbxassetid://87526284179554",
-    LogoSize = 32,
-    SphereText = false,
-    SphereImage = "rbxassetid://87526284179554",
-    SphereIconSize = 38,
-    Map = "JoodPiece",
+    Title = "NeoHub",
+	Subtitle = "",
+	Map = "Rock Fruit",
+	ConfigName = "RockFruit",
+	Key = Enum.KeyCode.RightControl, -- phím mặc định; đổi trong Settings > Khác sẽ được lưu và ưu tiên
 })
 
 local function unload()
@@ -1946,7 +1940,7 @@ if not IN_RAID_MAP then
         VON.busy = false; VON.state = "idle"; VON.tries = 0; VON.cooldownUntil = 0; VON.farmJester = false
         bossLocked = false; currentTarget = nil; farmEngaged = false; VON.status = "OFF"
     end }
-    vonPara = s3:Paragraph({Title = "VON JOESTAR status", Content = "OFF"})
+    vonPara = s3:Paragraph({Title = "Status", Content = "OFF"})
     VON.setStatus = function(m) VON.status = m; pcall(function() vonPara:SetContent(m) end) end
     local s4 = page:CreateSection("👹 Boss Summon (NPC)", "Left")
     local sbPara
@@ -1972,7 +1966,7 @@ if not IN_RAID_MAP then
         SB.busy = false; SB.state = "idle"; SB.tries = 0; SB.cooldownUntil = 0; SB.farmMob = nil
         bossLocked = false; currentTarget = nil; farmEngaged = false
     end }
-    sbPara = s4:Paragraph({Title = "Boss Summon status", Content = "OFF"})
+    sbPara = s4:Paragraph({Title = "Status", Content = "OFF"})
     SB.setStatus = function(m) pcall(function() sbPara:SetContent(m) end) end
     local s5 = page:CreateSection("🏆 Auto Boss Giorno", "Right")
     local giPara
@@ -1989,7 +1983,7 @@ if not IN_RAID_MAP then
         GI.busy = false; GI.state = "idle"; GI.tries = 0; GI.cooldownUntil = 0; GI.farmMob = nil
         bossLocked = false; currentTarget = nil; farmEngaged = false
     end }
-    giPara = s5:Paragraph({Title = "Giorno status", Content = "OFF"})
+    giPara = s5:Paragraph({Title = "Status", Content = "OFF"})
     GI.setStatus = function(m) pcall(function() giPara:SetContent(m) end) end
     local s6 = page:CreateSection("🌀 Auto Boss WoU", "Right")
     local wouPara
@@ -2006,7 +2000,7 @@ if not IN_RAID_MAP then
         WOU.busy = false; WOU.state = "idle"; WOU.tries = 0; WOU.cooldownUntil = 0; WOU.farmMob = nil; WOU.lastFire = 0
         bossLocked = false; currentTarget = nil; farmEngaged = false
     end }
-    wouPara = s6:Paragraph({Title = "WoU status", Content = "OFF"})
+    wouPara = s6:Paragraph({Title = "Status", Content = "OFF"})
     WOU.setStatus = function(m) pcall(function() wouPara:SetContent(m) end) end
     local s7 = page:CreateSection("🦸 Auto Boss Homelander", "Right")
     local hlPara
@@ -2023,7 +2017,7 @@ if not IN_RAID_MAP then
         HL.busy = false; HL.state = "idle"; HL.tries = 0; HL.cooldownUntil = 0; HL.farmMob = nil
         bossLocked = false; currentTarget = nil; farmEngaged = false
     end }
-    hlPara = s7:Paragraph({Title = "Homelander status", Content = "OFF"})
+    hlPara = s7:Paragraph({Title = "Status", Content = "OFF"})
     HL.setStatus = function(m) pcall(function() hlPara:SetContent(m) end) end
     local s8 = page:CreateSection("👺 Auto Boss Gyutaro", "Left")
     local gyuPara
@@ -2040,25 +2034,36 @@ if not IN_RAID_MAP then
         GYU.busy = false; GYU.state = "idle"; GYU.tries = 0; GYU.cooldownUntil = 0; GYU.farmMob = nil
         bossLocked = false; currentTarget = nil; farmEngaged = false
     end }
-    gyuPara = s8:Paragraph({Title = "Gyutaro status", Content = "OFF"})
+    gyuPara = s8:Paragraph({Title = "Status", Content = "OFF"})
     GYU.setStatus = function(m) pcall(function() gyuPara:SetContent(m) end) end
     local BOSS_LIST = {"Speed", "Doraemon", "Rune User1", "Rune User2", "Rune User3", "Key Man", "Beast Warriors", "Cloud Pirate", "Akaza", "Itachi", "Clover Man", "Vergil", "Spaceship"}
     local bossStatusPara = s2:Paragraph({Title = "Boss spawn", Content = "Scanning..."})
+    local BOSS_SET, lastSeen = {}, {}
+    for _, name in ipairs(BOSS_LIST) do BOSS_SET[name] = true end
     task.spawn(function()
         while alive do
             task.wait(1)
-            local up = {}
+            local now = tick()
+            local aliveNow, deadNow = {}, {}
             local root = getMobsRoot()
             if root then
                 for _, m in ipairs(root:GetDescendants()) do
-                    if m:IsA("Model") and m.Name ~= "Base" and isMobModel(m) and isAliveModel(m) then
-                        up[m.Name] = true
+                    if m:IsA("Model") and BOSS_SET[m.Name] and not Players:GetPlayerFromCharacter(m) then
+                        local hum = m:FindFirstChildOfClass("Humanoid")
+                        if hum then
+                            if hum.Health > 0 then aliveNow[m.Name] = true else deadNow[m.Name] = true end
+                        elseif m:FindFirstChildWhichIsA("BasePart", true) then
+                            aliveNow[m.Name] = true -- boss without Humanoid (e.g. Spaceship)
+                        end
                     end
                 end
             end
+            for name in pairs(aliveNow) do lastSeen[name] = now end
+            for name in pairs(deadNow) do if not aliveNow[name] then lastSeen[name] = nil end end
             local lines, n = {}, 0
             for _, name in ipairs(BOSS_LIST) do
-                local on = up[name] == true
+                -- 4s grace: model streaming in/out must not make a boss blink on/off
+                local on = lastSeen[name] ~= nil and (now - lastSeen[name]) < 4
                 if on then n += 1 end
                 table.insert(lines, name .. ": " .. (on and "✅" or "❌"))
             end
