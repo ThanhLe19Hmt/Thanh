@@ -1218,6 +1218,56 @@ function NeoHub:CreateWindow(cfg)
 			return comp
 		end
 
+		function Tab:AddList(o)
+			local top = o.Search and 40 or 8
+			local f = item(top + (o.Height or 180))
+			if o.Search then
+				local box = make("TextBox", {
+					Text = "", PlaceholderText = o.Search, PlaceholderColor3 = T.Sub, ClearTextOnFocus = false,
+					TextColor3 = T.Text, Font = Enum.Font.GothamMedium, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left,
+					BackgroundColor3 = T.Hover, Position = UDim2.fromOffset(8, 8), Size = UDim2.new(1, -16, 0, 26), Parent = f,
+				})
+				corner(box, 6)
+				make("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8), Parent = box })
+				bind(box:GetPropertyChangedSignal("Text"), function() if o.OnSearch then o.OnSearch(box.Text) end end)
+				o.Clear = function() box.Text = "" end
+			end
+			local list = make("ScrollingFrame", { Position = UDim2.fromOffset(0, top), Size = UDim2.new(1, 0, 1, -top - 4), BackgroundTransparency = 1, ScrollBarThickness = 2, ScrollBarImageColor3 = T.Accent, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, Parent = f })
+			tint(list, "ScrollBarImageColor3")
+			make("UIListLayout", { Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder, Parent = list })
+			make("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8), Parent = list })
+			local btns, items = {}, {}
+			local function paint(i)
+				local b, it = btns[i], items[i]
+				b.Text = (it.On and "✓ " or "") .. it.Text
+				b.Font = it.On and Enum.Font.GothamBold or Enum.Font.GothamMedium
+				b.BackgroundColor3 = it.On and T.Accent or T.Hover
+				b.BackgroundTransparency = it.On and 0 or 0.4
+				b.TextColor3 = it.On and onColor(T.Accent) or T.Text
+			end
+			themed(function() for i = 1, #items do paint(i) end end)
+			return {
+				Set = function(_, new)
+					items = new
+					for i = 1, #items do
+						if not btns[i] then
+							local b = make("TextButton", { LayoutOrder = i, Size = UDim2.new(1, 0, 0, 26), Parent = list })
+							corner(b, 6)
+							btns[i] = b
+							bind(b.MouseEnter, function() tw(b, FAST, { BackgroundTransparency = items[i].On and 0.15 or 0 }) end)
+							bind(b.MouseLeave, function() tw(b, FAST, { BackgroundTransparency = items[i].On and 0 or 0.4 }) end)
+							bind(b.MouseButton1Click, function() if o.OnClick then o.OnClick(items[i]) end end)
+						end
+						btns[i].Visible = true
+						paint(i)
+					end
+					for i = #items + 1, #btns do btns[i].Visible = false end
+				end,
+				Top = function() list.CanvasPosition = Vector2.zero end,
+				Clear = function() if o.Clear then o.Clear() end end,
+			}
+		end
+
 		function Tab:AddTextbox(o)
 			local f = item(38, o.Name or "Textbox", o)
 			local tbLbl = label(f, o.Name or "Textbox", 180)
@@ -2052,6 +2102,8 @@ local function BuildElements(Window, sub, prefix)
 		if not noSave then CE[name] = { Set = H.Set, Get = H.Get } end
 		return H
 	end
+
+	function Elements:AddList(config) return sub:AddList(config) end
 
 	function Elements:AddTextbox(name, placeholder, default, callback, infoData)
 		local c = sub:AddTextbox({
