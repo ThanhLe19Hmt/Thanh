@@ -1226,24 +1226,30 @@ function NeoHub:CreateWindow(cfg)
 			local holder = auto({ Parent = curPage })
 			make("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder, Parent = holder })
 
-			local head = make("Frame", { Size = UDim2.new(1, 0, 0, 30), BackgroundTransparency = 1, LayoutOrder = 1, Parent = holder })
-			tint(make("TextLabel", { Text = o.Title or "", Font = Enum.Font.GothamBold, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(4, 0), Size = UDim2.new(0.45, -4, 1, 0), Parent = head }), "TextColor3")
-			local pick = make("TextButton", { Font = Enum.Font.GothamBold, TextSize = 12, BackgroundColor3 = T.Btn, Position = UDim2.fromScale(0.45, 0), Size = UDim2.fromScale(0.55, 1), Parent = head })
-			corner(pick, 8)
-			tint(stroke(pick, T.Accent, 1, 0.4), "Color")
-			bind(pick.MouseButton1Click, function() if o.OnButton then o.OnButton() end end)
+			local pick
+			if o.Title then
+				local head = make("Frame", { Size = UDim2.new(1, 0, 0, 30), BackgroundTransparency = 1, LayoutOrder = 1, Parent = holder })
+				tint(make("TextLabel", { Text = o.Title or "", Font = Enum.Font.GothamBold, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(4, 0), Size = UDim2.new(0.45, -4, 1, 0), Parent = head }), "TextColor3")
+				pick = make("TextButton", { Font = Enum.Font.GothamBold, TextSize = 12, BackgroundColor3 = T.Btn, Position = UDim2.fromScale(0.45, 0), Size = UDim2.fromScale(0.55, 1), Parent = head })
+				corner(pick, 8)
+				tint(stroke(pick, T.Accent, 1, 0.4), "Color")
+				bind(pick.MouseButton1Click, function() if o.OnButton then o.OnButton() end end)
+			end
 
-			local box = make("TextBox", {
-				Text = "", PlaceholderText = o.Search or "", PlaceholderColor3 = T.Sub, ClearTextOnFocus = false,
-				TextColor3 = T.Text, Font = Enum.Font.GothamMedium, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left,
-				BackgroundColor3 = T.Item, Size = UDim2.new(1, 0, 0, 30), LayoutOrder = 2, Parent = holder,
-			})
-			corner(box, 8)
-			make("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8), Parent = box })
-			bind(box:GetPropertyChangedSignal("Text"), function() if o.OnSearch then o.OnSearch(box.Text) end end)
+			local box
+			if o.Search then
+				box = make("TextBox", {
+					Text = "", PlaceholderText = o.Search or "", PlaceholderColor3 = T.Sub, ClearTextOnFocus = false,
+					TextColor3 = T.Text, Font = Enum.Font.GothamMedium, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left,
+					BackgroundColor3 = T.Item, Size = UDim2.new(1, 0, 0, 30), LayoutOrder = 2, Parent = holder,
+				})
+				corner(box, 8)
+				make("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8), Parent = box })
+				bind(box:GetPropertyChangedSignal("Text"), function() if o.OnSearch then o.OnSearch(box.Text) end end)
+			end
 
 			local grid = auto({ LayoutOrder = 3, Parent = holder })
-			make("UIGridLayout", { CellSize = UDim2.new(0.5, -3, 0, 32), CellPadding = UDim2.fromOffset(6, 6), SortOrder = Enum.SortOrder.LayoutOrder, Parent = grid })
+			make("UIGridLayout", { CellSize = o.Columns == 1 and UDim2.new(1, 0, 0, 32) or UDim2.new(0.5, -3, 0, 32), CellPadding = UDim2.fromOffset(6, 6), SortOrder = Enum.SortOrder.LayoutOrder, Parent = grid })
 
 			local btns, items = {}, {}
 			local function paint(i)
@@ -1269,8 +1275,8 @@ function NeoHub:CreateWindow(cfg)
 					end
 					for i = #items + 1, #btns do btns[i].Visible = false end
 				end,
-				SetButton = function(_, text) pick.Text = text end,
-				Clear = function() box.Text = "" end,
+				SetButton = function(_, text) if pick then pick.Text = text end end,
+				Clear = function() if box then box.Text = "" end end,
 			}
 		end
 
