@@ -603,6 +603,10 @@ function NeoHub:CreateWindow(cfg)
 	end
 
 	function Window:Save() writeCfg() end
+	function Window:RegisterFlag(flag, get, set)
+		reg[flag] = { Get = get, Set = function(_, v) set(v) end }
+		if data[flag] ~= nil then set(data[flag]) end
+	end
 	function Window:GetProfiles() return listProfiles() end
 
 	function Window:SaveProfile(n)
@@ -1094,7 +1098,10 @@ function NeoHub:CreateWindow(cfg)
 			tint(selLbl, "TextColor3")
 			local arrow = make("TextLabel", { Text = "v", Font = Enum.Font.GothamBold, TextSize = 12, TextColor3 = T.Sub, Position = UDim2.new(1, -26, 0, 0), Size = UDim2.fromOffset(18, 38), Parent = f })
 			local hit = make("TextButton", { Size = UDim2.new(1, 0, 0, 38), BackgroundTransparency = 1, Parent = f })
-			hoverFx(f, hit)
+			local head = make("Frame", { Size = UDim2.new(1, 0, 0, 38), BackgroundColor3 = T.Hover, BackgroundTransparency = 1, ZIndex = 0, Parent = f })
+			corner(head, 8)
+			bind(hit.MouseEnter, function() tw(head, FAST, { BackgroundTransparency = 0 }) end)
+			bind(hit.MouseLeave, function() tw(head, FAST, { BackgroundTransparency = 1 }) end)
 
 			local box = make("TextBox", {
 				Text = "", PlaceholderText = "🔎 Tìm...", PlaceholderColor3 = T.Sub, ClearTextOnFocus = false,
@@ -1118,7 +1125,14 @@ function NeoHub:CreateWindow(cfg)
 			local function isSel(n) if multi then return table.find(sel, n) ~= nil end return n == sel end
 			local function refresh()
 				if multi then selLbl.Text = #sel > 0 and table.concat(sel, ", ") or "..." else selLbl.Text = tostring(sel or "...") end
-				for n, b in pairs(btns) do b.TextColor3 = isSel(n) and readable(T.Accent) or T.Text end
+				for n, b in pairs(btns) do
+					local on = isSel(n)
+					b.Text = (on and "✓ " or "") .. tostring(n)
+					b.Font = on and Enum.Font.GothamBold or Enum.Font.GothamMedium
+					b.BackgroundColor3 = on and T.Accent or T.Hover
+					b.BackgroundTransparency = on and 0 or 0.4
+					b.TextColor3 = on and onColor(T.Accent) or T.Text
+				end
 			end
 			themed(function() refresh() end)
 			local function openH()
@@ -1144,8 +1158,8 @@ function NeoHub:CreateWindow(cfg)
 					local b = make("TextButton", { Text = tostring(n), LayoutOrder = idx, BackgroundColor3 = T.Hover, BackgroundTransparency = 0.4, Size = UDim2.new(1, 0, 0, 26), Parent = list })
 					corner(b, 6)
 					btns[n] = b
-					bind(b.MouseEnter, function() tw(b, FAST, { BackgroundTransparency = 0 }) end)
-					bind(b.MouseLeave, function() tw(b, FAST, { BackgroundTransparency = 0.4 }) end)
+					bind(b.MouseEnter, function() tw(b, FAST, { BackgroundTransparency = isSel(n) and 0.15 or 0 }) end)
+					bind(b.MouseLeave, function() tw(b, FAST, { BackgroundTransparency = isSel(n) and 0 or 0.4 }) end)
 					bind(b.MouseButton1Click, function()
 						if multi then
 							local at = table.find(sel, n)
@@ -2000,7 +2014,7 @@ local function BuildElements(Window, sub, prefix)
 		return api
 	end
 
-	function Elements:AddDropdown(name, options, isMulti, default, callback, infoData)
+	function Elements:AddDropdown(name, options, isMulti, default, callback, infoData, noSave)
 		options = options or {}
 		local def = default
 		if isMulti then
@@ -2010,7 +2024,7 @@ local function BuildElements(Window, sub, prefix)
 		end
 		local c = sub:AddDropdown({
 			Name = name, Options = options, Multi = isMulti and true or false, Default = def,
-			Flag = flag(name), Info = ConvertInfo(infoData), Callback = callback,
+			Flag = flag(name), Info = ConvertInfo(infoData), Callback = callback, NoSave = noSave,
 		})
 		local function refresh(_self, newOptions, preserve)
 			newOptions = newOptions or options
@@ -2033,8 +2047,9 @@ local function BuildElements(Window, sub, prefix)
 			Refresh = refresh, RefreshOptions = refresh, SetOptions = refresh,
 			Set = function(v) c:Set(v) end,
 			Get = function() return c:Get() end,
+			Load = function(newOptions, sel) options = newOptions; c:Refresh(newOptions, sel) end,
 		}
-		CE[name] = { Set = H.Set, Get = H.Get }
+		if not noSave then CE[name] = { Set = H.Set, Get = H.Get } end
 		return H
 	end
 
