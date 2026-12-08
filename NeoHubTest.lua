@@ -926,7 +926,7 @@ function NeoHub:CreateWindow(cfg)
 			bind(hit.MouseLeave, function() tw(f, FAST, { BackgroundColor3 = T.Item }) end)
 		end
 		local function label(parentF, txt, w)
-			return make("TextLabel", { Text = txt, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(12, 0), Size = UDim2.new(1, -(w or 24), 0, 38), Parent = parentF })
+			return make("TextLabel", { Text = txt, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(12, 0), Size = UDim2.new(1, -(w or 24), 0, 38), TextTruncate = Enum.TextTruncate.AtEnd, Parent = parentF })
 		end
 		local function flagOf(o) return o.Flag or (curPrefix .. ":" .. tostring(o.Name or "?")) end
 
@@ -1314,20 +1314,37 @@ function NeoHub:CreateWindow(cfg)
 				top = 28
 				tint(make("TextLabel", { Text = o.Title, Font = Enum.Font.GothamBold, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(12, 8), Size = UDim2.new(1, -24, 0, 16), Parent = f }), "TextColor3")
 			end
-			local body = make("TextLabel", { Text = o.Text or "", TextColor3 = T.Sub, TextSize = 12, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, Position = UDim2.fromOffset(12, top), Size = UDim2.new(1, -24, 0, 14), Parent = f })
-			local function fit()
+			local holder = make("Frame", { BackgroundTransparency = 1, Position = UDim2.fromOffset(12, top), Size = UDim2.new(1, -24, 0, 14), Parent = f })
+			local rows, curText = {}, tostring(o.Text or "")
+			local TextService = game:GetService("TextService")
+			local function layout()
 				local w = math.max(f.AbsoluteSize.X - 24, 120)
-				local h = body.TextBounds.Y
-				local ok, sz = pcall(function() return game:GetService("TextService"):GetTextSize(body.Text, body.TextSize, body.Font, Vector2.new(w, 10000)) end)
-				if ok then h = math.max(h, sz.Y) end
-				h = math.max(h, 14)
-				body.Size = UDim2.new(1, -24, 0, h)
-				f.Size = UDim2.new(1, 0, 0, top + h + 10)
+				local lines = {}
+				for line in (curText:gsub("\r", "") .. "\n"):gmatch("(.-)\n") do lines[#lines + 1] = line end
+				if #lines == 0 then lines[1] = "" end
+				local y = 0
+				for i, line in ipairs(lines) do
+					local r = rows[i]
+					if not r then
+						r = make("TextLabel", { TextColor3 = T.Sub, TextSize = 12, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, Parent = holder })
+						rows[i] = r
+					end
+					r.Visible = true
+					r.Text = line
+					local ok, sz = pcall(function() return TextService:GetTextSize(line == "" and " " or line, 12, r.Font, Vector2.new(w, 10000)) end)
+					local h = math.max(ok and sz.Y or 14, 16)
+					r.Position = UDim2.fromOffset(0, y)
+					r.Size = UDim2.new(1, 0, 0, h)
+					y = y + h + 1
+				end
+				for i = #lines + 1, #rows do rows[i].Visible = false end
+				y = math.max(y - 1, 14)
+				holder.Size = UDim2.new(1, -24, 0, y)
+				f.Size = UDim2.new(1, 0, 0, top + y + 10)
 			end
-			bind(body:GetPropertyChangedSignal("TextBounds"), fit)
-			bind(f:GetPropertyChangedSignal("AbsoluteSize"), fit)
-			fit()
-			return { Frame = f, Body = body, Set = function(_, txt) body.Text = tostring(txt); task.defer(fit) end }
+			bind(f:GetPropertyChangedSignal("AbsoluteSize"), layout)
+			layout()
+			return { Frame = f, Body = holder, Set = function(_, txt) curText = tostring(txt); layout() end }
 		end
 
 		function Tab:AddKeybind(o)
@@ -1531,7 +1548,7 @@ function NeoHub:CreateWindow(cfg)
 
 		--// KHÁC (trái)
 		miscT:AddKeybind({
-			Name = "Phím ẩn/bật menu", Default = toggleKey,
+			Name = "Phím ẩn/bật", Default = toggleKey,
 			Callback = function(k)
 				toggleKey = k
 				meta.toggleKey = k.Name
@@ -1565,7 +1582,7 @@ function NeoHub:CreateWindow(cfg)
 			end,
 		})
 		rolePick = themeT:AddColorPicker({
-			Name = "Màu của phần đã chọn", Default = T[curRole],
+			Name = "Màu phần đã chọn", Default = T[curRole],
 			Callback = function(c) custom[curRole] = q(c); repaint() end,
 		})
 		for _, ru in ipairs(ROLES) do
@@ -1625,7 +1642,7 @@ function NeoHub:CreateWindow(cfg)
 				end
 			end },
 		} })
-		local nameBox = cfgT:AddTextbox({ Name = "Tên cấu hình mới", Placeholder = "vd: Farm1" })
+		local nameBox = cfgT:AddTextbox({ Name = "Tên mới", Placeholder = "vd: Farm1" })
 		cfgT:AddButtonRow({ Buttons = { {
 			Name = "Lưu thành cấu hình mới", Style = "Accent",
 			Callback = function()
@@ -1642,7 +1659,7 @@ function NeoHub:CreateWindow(cfg)
 			end,
 		} } })
 		cfgT:AddToggle({
-			Name = "Tự tải cấu hình đã chọn khi chạy", NoSave = true, Default = meta.autoload == true,
+			Name = "Tự tải khi chạy", NoSave = true, Default = meta.autoload == true,
 			Callback = function(v)
 				meta.autoload = (v == true)
 				if not writeMeta() then
