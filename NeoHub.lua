@@ -1,4 +1,3 @@
---// NeoHub UI Library v1.2 (+ MarvenRizLib API) | Đen + Xanh | 1 file, không phụ thuộc HTTP
 local TS = game:GetService("TweenService")
 local UIS = game:GetService("UserInputService")
 local Players = game:GetService("Players")
@@ -29,8 +28,8 @@ local function lum(c) return 0.299 * c.R + 0.587 * c.G + 0.114 * c.B end
 local function near(a, b) return math.abs(a.R - b.R) < 0.002 and math.abs(a.G - b.G) < 0.002 and math.abs(a.B - b.B) < 0.002 end
 local function shade(c, a) return q(c:Lerp(lum(c) > 0.5 and Color3.new(0, 0, 0) or Color3.new(1, 1, 1), a)) end
 local DARKTXT = Color3.fromRGB(14, 14, 16)
-local function onColor(c) return lum(c) > 0.6 and DARKTXT or Color3.new(1, 1, 1) end -- chữ đặt trên nền màu c
-local function readable(a) -- màu accent dùng làm chữ: đủ tương phản với nền mục
+local function onColor(c) return lum(c) > 0.6 and DARKTXT or Color3.new(1, 1, 1) end
+local function readable(a)
 	local bl = lum(T.Item)
 	if math.abs(lum(a) - bl) < 0.28 then return bl > 0.5 and DARKTXT or Color3.new(1, 1, 1) end
 	return a
@@ -42,7 +41,7 @@ local function fromHex(s)
 	if r then return Color3.fromRGB(tonumber(r, 16), tonumber(g, 16), tonumber(b, 16)) end
 end
 
-local function uniq(n) -- mỗi vai trò 1 màu riêng (lệch 1 đơn vị nếu trùng) để đổi màu không bị nhầm
+local function uniq(n)
 	local used = { Color3.new(0, 0, 0), Color3.new(1, 1, 1) }
 	for _, r in ipairs(ROLES) do
 		local c = q(n[r])
@@ -68,7 +67,7 @@ local function computePalette(custom)
 end
 
 local palToken = 0
--- đổi bảng màu: chạy chuyển màu mượt ~0.28s cho mọi thứ đang hiển thị (gui = nil thì đổi ngay)
+
 local function applyPalette(custom, gui, onDone)
 	local n = computePalette(custom)
 	if not gui then
@@ -139,7 +138,6 @@ local function tw(o, info, p)
 	return t
 end
 
--- đổi màu chữ/núm mượt (chỉ chạy khi giá trị đích thật sự đổi, tránh khởi tạo lại tween mỗi frame)
 local COLT = TweenInfo.new(0.3, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 local TGT = setmetatable({}, { __mode = "k" })
 local function smooth(o, prop, c)
@@ -149,7 +147,7 @@ local function smooth(o, prop, c)
 	t[prop] = c
 	tw(o, COLT, { [prop] = c })
 end
-local function ctext(fg, bg) -- chữ fg trên nền bg; nếu quá giống nhau thì đổi sang màu tương phản
+local function ctext(fg, bg)
 	if math.abs(lum(fg) - lum(bg)) < 0.3 then return onColor(bg) end
 	return fg
 end
@@ -207,7 +205,6 @@ function NeoHub:CreateWindow(cfg)
 		return c
 	end
 
-	--// CONFIG (lưu / tải)
 	local dir = "NeoHub"
 	local fname = tostring(cfg.ConfigName or cfg.Map or "Default"):gsub("[^%w_%-]", "_")
 	local path = dir .. "/" .. fname .. ".json"
@@ -263,14 +260,14 @@ function NeoHub:CreateWindow(cfg)
 		return out
 	end
 
-	local data = {} -- không tự đọc file nào; chỉ tải khi bật Auto Load hoặc bấm Tải
+	local data = {}
 	if meta.autoload and type(meta.selected) == "string" then
 		local d = readJson(pdir .. "/" .. meta.selected .. ".json")
-		if d then data = d end -- Auto Load file đã chọn
+		if d then data = d end
 	end
-	local reg = {} -- flag -> component (để tải cấu hình ngay lập tức)
+	local reg = {}
 
-	local custom = {} -- màu giao diện người dùng tự chọn (BG, Panel, Item, Btn, Text)
+	local custom = {}
 	for _, r in ipairs({ "BG", "Panel", "Item", "Btn", "Text" }) do custom[r] = fromHex(data["__c_" .. r]) end
 	applyPalette(custom, nil)
 	local repaint
@@ -293,10 +290,9 @@ function NeoHub:CreateWindow(cfg)
 		data.__g = math.floor(manual.G * 255 + 0.5)
 		data.__b = math.floor(manual.B * 255 + 0.5)
 	end
-	local function writeCfg() snapshot() end -- chỉ cập nhật bộ nhớ, KHÔNG ghi file
-	local function queueSave() end -- không tự lưu; chỉ lưu khi bấm nút Lưu / Lưu đè
+	local function writeCfg() snapshot() end
+	local function queueSave() end
 
-	--// THEME (đổi màu realtime)
 	local accentVal = Instance.new("Color3Value")
 	accentVal.Value = manual
 	T.Accent, T.Accent2 = manual, accent2Of(manual)
@@ -334,7 +330,6 @@ function NeoHub:CreateWindow(cfg)
 		queueSave()
 	end
 
-	--// ĐỘ TRONG SUỐT NỀN
 	local bgObjs = {}
 	local function bg(o)
 		bgObjs[#bgObjs + 1] = o
@@ -348,7 +343,6 @@ function NeoHub:CreateWindow(cfg)
 		end
 	end
 
-	--// GUI
 	local ok, parent = pcall(function() return (gethui and gethui()) or game:GetService("CoreGui") end)
 	if not ok or not parent then parent = Players.LocalPlayer:WaitForChild("PlayerGui") end
 	local old = parent:FindFirstChild("NeoHubUI")
@@ -373,14 +367,12 @@ function NeoHub:CreateWindow(cfg)
 	local curW = math.clamp(tonumber(data.__w) or defW, minW, maxW)
 	local curH = math.clamp(tonumber(data.__h) or defH, minH, maxH)
 
-	--// MAIN
 	local main = make("CanvasGroup", { Name = "Main", Size = UDim2.fromOffset(curW, curH), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), BackgroundColor3 = T.BG, GroupTransparency = 1, Visible = false, Parent = gui })
 	bg(main)
 	corner(main, 12)
 	local scale = make("UIScale", { Scale = 0.9, Parent = main })
 	tint(stroke(main, T.Accent, 1, 0.55), "Color")
 
-	--// TOP BAR
 	local top = bg(make("Frame", { Size = UDim2.new(1, 0, 0, 42), BackgroundColor3 = T.Panel, Parent = main }))
 	local titleLbl = make("TextLabel", { Text = title, Font = Enum.Font.GothamBlack, TextSize = 20, TextColor3 = Color3.new(1, 1, 1), TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(16, 0), Size = UDim2.new(0, 120, 1, 0), Parent = top })
 	tgrad(grad(titleLbl, T.Accent2, T.Accent, 0), true)
@@ -388,7 +380,7 @@ function NeoHub:CreateWindow(cfg)
 	local logo = make("ImageLabel", { Image = icon, BackgroundColor3 = T.Hover, ScaleType = Enum.ScaleType.Crop, Size = UDim2.fromOffset(26, 26), Position = UDim2.new(0, 12, 0.5, -13), Parent = top })
 	make("UICorner", { CornerRadius = UDim.new(0.5, 0), Parent = logo })
 	tint(stroke(logo, T.Accent, 1.2, 0.2), "Color")
-	make("TextLabel", { Text = cfg.Subtitle or "", TextColor3 = T.Sub, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(120, 2), Size = UDim2.new(0, 60, 1, 0), Parent = top })
+	make("TextLabel", { Text = cfg.Subtitle or "Fina", TextColor3 = T.Sub, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(120, 2), Size = UDim2.new(0, 60, 1, 0), Parent = top })
 	local line = make("Frame", { Position = UDim2.fromOffset(0, 42), Size = UDim2.new(1, 0, 0, 1), BackgroundColor3 = T.Accent, Parent = main })
 	tint(line, "BackgroundColor3")
 	line.BackgroundTransparency = 0.45
@@ -403,7 +395,6 @@ function NeoHub:CreateWindow(cfg)
 	local minBtn = topBtn("–", -72, T.Hover)
 	local closeBtn = topBtn("✕", -38, Color3.fromRGB(200, 40, 60))
 
-	--// DRAG MAIN
 	do
 		local dragging, startI, startP
 		bind(top.InputBegan, function(i)
@@ -420,7 +411,6 @@ function NeoHub:CreateWindow(cfg)
 		end)
 	end
 
-	--// BODY
 	local side = bg(make("Frame", { Position = UDim2.fromOffset(0, 43), Size = UDim2.new(0, 140, 1, -43), BackgroundColor3 = T.Panel, Parent = main }))
 	make("Frame", { Position = UDim2.new(1, -1, 0, 0), Size = UDim2.new(0, 1, 1, 0), BackgroundColor3 = T.Hover, Parent = side })
 	local tabList = make("ScrollingFrame", { Position = UDim2.fromOffset(8, 8), Size = UDim2.new(1, -16, 1, -72), BackgroundTransparency = 1, ScrollBarThickness = 0, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, Parent = side })
@@ -437,7 +427,6 @@ function NeoHub:CreateWindow(cfg)
 	make("TextLabel", { Text = plr.DisplayName, Font = Enum.Font.GothamBold, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Position = UDim2.fromOffset(48, 8), Size = UDim2.new(1, -54, 0, 16), Parent = foot })
 	tint(make("TextLabel", { Text = mapName, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Position = UDim2.fromOffset(48, 25), Size = UDim2.new(1, -54, 0, 14), Parent = foot }), "TextColor3")
 
-	--// RESIZE (kéo góc phải dưới)
 	local grip = make("TextButton", { Text = "◢", TextSize = 16, BackgroundTransparency = 1, Size = UDim2.fromOffset(24, 24), Position = UDim2.new(1, -24, 1, -24), ZIndex = 10, Parent = main })
 	tint(grip, "TextColor3")
 	do
@@ -467,7 +456,6 @@ function NeoHub:CreateWindow(cfg)
 		end)
 	end
 
-	--// ICON (khi ẩn menu)
 	local icoBtn = make("ImageButton", { Name = "NeoIcon", Image = icon, Size = UDim2.fromOffset(56, 56), AnchorPoint = Vector2.new(0.5, 0.5), Position = (tonumber(meta.icoX) and tonumber(meta.icoY)) and UDim2.fromScale(math.clamp(meta.icoX, 0.02, 0.98), math.clamp(meta.icoY, 0.03, 0.97)) or UDim2.new(0, 52, 0.5, 0), BackgroundColor3 = T.BG, ImageTransparency = 1, BackgroundTransparency = 1, Visible = false, ScaleType = Enum.ScaleType.Fit, Parent = gui })
 	make("UICorner", { CornerRadius = UDim.new(0.5, 0), Parent = icoBtn })
 	local icoStroke = stroke(icoBtn, T.Accent, 1.5, 1)
@@ -476,9 +464,8 @@ function NeoHub:CreateWindow(cfg)
 	make("UIPadding", { PaddingTop = UDim.new(0, 6), PaddingBottom = UDim.new(0, 6), PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 6), Parent = icoBtn })
 
 	local open = false
-	local capturing = false -- đang bắt phím mới thì không bật/tắt menu
+	local capturing = false
 
-	--// DẤU ? (thông tin chức năng): đặt Info = "..." trong AddToggle/AddSlider/AddButton...
 	local helpPop, helpOwner, qHover, helpConn = nil, nil, false, nil
 	local function closeHelp()
 		if helpConn then helpConn:Disconnect(); helpConn = nil end
@@ -510,7 +497,7 @@ function NeoHub:CreateWindow(cfg)
 		place()
 		lbl:GetPropertyChangedSignal("TextBounds"):Connect(place)
 		helpPop, helpOwner = pop, btn
-		-- cuộn trang / kéo menu làm dấu ? di chuyển => đóng popup, tránh che chữ của mục khác
+
 		helpConn = btn:GetPropertyChangedSignal("AbsolutePosition"):Connect(function()
 			if helpOwner == btn then closeHelp() end
 		end)
@@ -538,7 +525,7 @@ function NeoHub:CreateWindow(cfg)
 		end
 	end
 
-	do -- kéo icon + bấm để mở
+	do
 		local dragging, moved, startI, startP, target
 		bind(icoBtn.InputBegan, function(i)
 			if isPress(i) then
@@ -580,7 +567,6 @@ function NeoHub:CreateWindow(cfg)
 		if not gp and not capturing and i.KeyCode == toggleKey then setOpen(not open) end
 	end)
 
-	--// TỰ ĐỔI MÀU MỖI 1 GIÂY
 	task.spawn(function()
 		local hue = manual:ToHSV()
 		while gui.Parent do
@@ -593,7 +579,6 @@ function NeoHub:CreateWindow(cfg)
 		end
 	end)
 
-	--// NOTIFY
 	local holder = make("Frame", { Size = UDim2.new(0, 260, 1, -20), Position = UDim2.new(1, -272, 0, 0), BackgroundTransparency = 1, Parent = gui })
 	make("UIListLayout", { Padding = UDim.new(0, 6), VerticalAlignment = Enum.VerticalAlignment.Bottom, Parent = holder })
 
@@ -668,7 +653,6 @@ function NeoHub:CreateWindow(cfg)
 		return done
 	end
 
-	--// TABS
 	local tabs, current = {}, nil
 	local searchIndex = {}
 
@@ -688,7 +672,6 @@ function NeoHub:CreateWindow(cfg)
 		tw(t.ind, MED, { Size = UDim2.fromOffset(2, 34) })
 	end
 
-	--// THỨ TỰ (nhớ lại lần sau) + KÉO SẮP XẾP
 	local function orderOf(saved, nm, fallback)
 		if type(saved) == "table" then
 			for i, v in ipairs(saved) do
@@ -710,7 +693,7 @@ function NeoHub:CreateWindow(cfg)
 			local d = i.Position - startPos
 			if not dragging then
 				if (vertical and math.abs(d.Y) or math.abs(d.X)) < 8 then return end
-				if i.UserInputType == Enum.UserInputType.Touch and os.clock() - t0 < 0.25 then pressed = false; return end -- cảm ứng: giữ 0.25s mới kéo
+				if i.UserInputType == Enum.UserInputType.Touch and os.clock() - t0 < 0.25 then pressed = false; return end
 				dragging = true
 				table.sort(list, function(a, b) return a.btn.LayoutOrder < b.btn.LayoutOrder end)
 				baseAbs, sz = btn.AbsolutePosition, btn.AbsoluteSize
@@ -730,7 +713,7 @@ function NeoHub:CreateWindow(cfg)
 			local nx = vertical and baseAbs.X or (baseAbs.X + d.X)
 			local ny = vertical and (baseAbs.Y + d.Y) or baseAbs.Y
 			tw(ghost, DRAG, { Position = UDim2.fromOffset(nx, ny) })
-			-- chạm vào nền của mục bên cạnh là đổi chỗ (theo hướng kéo, có nghỉ ngắn chống nhấp nháy)
+
 			local lo = vertical and ny or nx
 			local hi = lo + (vertical and sz.Y or sz.X)
 			if lo ~= lastLo then lastDir = lo > lastLo and 1 or -1; lastLo = lo end
@@ -770,7 +753,6 @@ function NeoHub:CreateWindow(cfg)
 		end)
 	end
 
-	--// TÌM KIẾM (gõ là gợi ý ngay; bấm kết quả để nhảy tới tính năng)
 	do
 		local sBox = make("TextBox", {
 			Text = "", PlaceholderText = "🔎 Tìm tính năng...", PlaceholderColor3 = T.Sub, ClearTextOnFocus = false,
@@ -1114,7 +1096,6 @@ function NeoHub:CreateWindow(cfg)
 			local hit = make("TextButton", { Size = UDim2.new(1, 0, 0, 38), BackgroundTransparency = 1, Parent = f })
 			hoverFx(f, hit)
 
-			-- ô tìm trong danh sách
 			local box = make("TextBox", {
 				Text = "", PlaceholderText = "🔎 Tìm...", PlaceholderColor3 = T.Sub, ClearTextOnFocus = false,
 				TextColor3 = T.Text, Font = Enum.Font.GothamMedium, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left,
@@ -1390,7 +1371,6 @@ function NeoHub:CreateWindow(cfg)
 			return { Get = function() return key end }
 		end
 
-		-- Chia mục thành 2 cột: local L, R = tab:CreateColumns({ Ratio = 0.6, LeftTitle = "Chức năng", RightTitle = "Info" })
 		function Tab:CreateColumns(o)
 			o = o or {}
 			local ratio = math.clamp(tonumber(o.Ratio) or 0.5, 0.25, 0.75)
@@ -1422,7 +1402,6 @@ function NeoHub:CreateWindow(cfg)
 			return L, R
 		end
 
-		-- Nhóm riêng (mỗi section 1 khối độc lập, thêm phần tử vào sau vẫn nằm đúng dưới tiêu đề của nó)
 		function Tab:CreateGroup(title)
 			local g = make("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, Parent = curPage })
 			make("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder, Parent = g })
@@ -1443,7 +1422,6 @@ function NeoHub:CreateWindow(cfg)
 			return P
 		end
 
-		--// MỤC CON: Tab:CreateSubTab("Farm") -> dùng giống Tab (AddToggle, AddSlider...)
 		local subBar, curSub
 		local function selectSub(sb)
 			if curSub == sb then return end
@@ -1513,7 +1491,6 @@ function NeoHub:CreateWindow(cfg)
 		return Tab
 	end
 
-	--// TAB CÀI ĐẶT SẴN (màu, độ trong suốt, kích thước, cấu hình theo tên)
 	local function buildSettings(tab)
 		local L, R = tab:CreateColumns({ Ratio = 0.5 })
 		local uiT = L:CreateGroup("Interface")
@@ -1522,7 +1499,6 @@ function NeoHub:CreateWindow(cfg)
 		local cfgT = R:CreateGroup("Config")
 		local pk
 
-		--// GIAO DIỆN (trái)
 		uiT:AddToggle({
 			Name = "Auto Change Color (1s)", Flag = "__auto", Default = false,
 			Callback = function(v)
@@ -1560,7 +1536,6 @@ function NeoHub:CreateWindow(cfg)
 			end,
 		} } })
 
-		--// KHÁC (trái)
 		miscT:AddKeybind({
 			Name = "Toggle Key", Default = toggleKey,
 			Callback = function(k)
@@ -1579,7 +1554,6 @@ function NeoHub:CreateWindow(cfg)
 			{ Name = "Destroy UI", Style = "Danger", Callback = function() Window:Destroy() end },
 		} })
 
-		--// MÀU GIAO DIỆN (phải): 1 bảng màu cho cả 5 phần
 		local ROLES = {
 			{ "BG", "Background" }, { "Panel", "Sidebar & Topbar" }, { "Item", "Item Frame" },
 			{ "Btn", "Buttons & Tabs" }, { "Text", "Text" },
@@ -1616,7 +1590,6 @@ function NeoHub:CreateWindow(cfg)
 			rolePick:Set(T[curRole], true)
 		end })
 
-		--// CẤU HÌNH (phải): chọn → Tải / Lưu đè / Xoá, rồi lưu mới + tự tải
 		if not (hasFS and canList) then cfgT:AddLabel("Executor does not support saving/listing files") end
 		local profDD
 		profDD = cfgT:AddDropdown({
@@ -1706,13 +1679,6 @@ function NeoHub:CreateWindow(cfg)
 	return Window
 end
 
---// ============================================================================
---// MARVENRIZLIB COMPAT LAYER
---// Giữ nguyên API MarvenRizLib (CreateWindow / CreateTab / CreatePage / CreateSection /
---// Button, Toggle, Slider, Dropdown, Textbox, ColorPicker, Paragraph, CopyButton, ConfigManager,
---// Library:Notify, Library.SaveManager, SetTheme...) chạy trên giao diện NeoHub.
---// Dùng NeoHub gốc: Library.Native:CreateWindow({...})
---// ============================================================================
 local Library = { WhitelistedUsers = {}, Native = NeoHub }
 
 local _isfolder = isfolder or function() return true end
@@ -1759,7 +1725,6 @@ local function MakeStub()
 	return s
 end
 
---// ===== Notify =====
 function Library:Notify(o)
 	o = o or {}
 	if not ActiveWindow then return end
@@ -1770,7 +1735,6 @@ function Library:Notify(o)
 	})
 end
 
---// ===== SaveManager =====
 Library.SaveManager = { Folder = "MarvenRizSave", BaseFolder = "MarvenRizSave", Window = nil }
 local SaveManager = Library.SaveManager
 
@@ -1903,7 +1867,6 @@ function SaveManager:LoadAutoloadConfig()
 	return false
 end
 
---// ===== Theme (lưu theme.json giống MarvenRizLib) =====
 local function ThemeFile() return SaveManager.BaseFolder .. "/theme.json" end
 
 local themeToken = 0
@@ -1965,7 +1928,6 @@ function Library:RandomTheme()
 	return a, b
 end
 
---// ===== Elements (Section) =====
 local function BuildElements(Window, sub, prefix)
 	local Elements = {}
 	local CE = Window.ConfigElements
@@ -2240,7 +2202,6 @@ local function BuildElements(Window, sub, prefix)
 		})
 	end
 
-	--// Cách gọi dạng config table
 	local function BuildInfo(config)
 		if config.Desc then return { Title = config.Title, Description = config.Desc, Example = config.Example } end
 		return nil
@@ -2258,7 +2219,6 @@ local function BuildElements(Window, sub, prefix)
 	return Elements
 end
 
---// ===== BuildConfigTab: tab Config = toàn bộ tính năng Setting có sẵn của NeoHub =====
 function SaveManager:BuildConfigTab(tab, folderName)
 	if folderName then self:SetFolder(folderName) end
 	if not tab or not tab.Native then
@@ -2272,7 +2232,6 @@ function SaveManager:BuildConfigTab(tab, folderName)
 	return tab
 end
 
---// ===== Window =====
 local function ResolveIcon(v)
 	if type(v) == "number" then return "rbxassetid://" .. v end
 	if type(v) == "string" and v ~= "" then return v end
