@@ -1226,30 +1226,27 @@ function NeoHub:CreateWindow(cfg)
 			local holder = auto({ Parent = curPage })
 			make("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder, Parent = holder })
 
-			local pick
-			if o.Title then
-				local head = make("Frame", { Size = UDim2.new(1, 0, 0, 30), BackgroundTransparency = 1, LayoutOrder = 1, Parent = holder })
-				tint(make("TextLabel", { Text = o.Title or "", Font = Enum.Font.GothamBold, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(4, 0), Size = UDim2.new(0.45, -4, 1, 0), Parent = head }), "TextColor3")
-				pick = make("TextButton", { Font = Enum.Font.GothamBold, TextSize = 12, BackgroundColor3 = T.Btn, Position = UDim2.fromScale(0.45, 0), Size = UDim2.fromScale(0.55, 1), Parent = head })
-				corner(pick, 8)
-				tint(stroke(pick, T.Accent, 1, 0.4), "Color")
+			local head = make("Frame", { Size = UDim2.new(1, 0, 0, 30), BackgroundTransparency = 1, LayoutOrder = 1, Parent = holder })
+			tint(make("TextLabel", { Text = o.Title or "", Font = Enum.Font.GothamBold, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(4, 0), Size = UDim2.new(0.36, -4, 1, 0), Parent = head }), "TextColor3")
+			local right = { Position = UDim2.fromScale(0.36, 0), Size = UDim2.new(0.64, -1, 1, 0), BackgroundColor3 = T.Btn, Font = Enum.Font.GothamBold, TextSize = 12, Parent = head }
+			local pick, box
+			if o.Search then
+				right.Text, right.PlaceholderText, right.PlaceholderColor3 = "", o.Search, T.Sub
+				right.ClearTextOnFocus, right.TextColor3, right.TextXAlignment = false, T.Text, Enum.TextXAlignment.Left
+				box = make("TextBox", right)
+				make("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8), Parent = box })
+				bind(box.Focused, function() if o.OnFocus then o.OnFocus() end end)
+				bind(box:GetPropertyChangedSignal("Text"), function() if o.OnSearch then o.OnSearch(box.Text) end end)
+			else
+				pick = make("TextButton", right)
 				bind(pick.MouseButton1Click, function() if o.OnButton then o.OnButton() end end)
 			end
+			corner(box or pick, 8)
+			tint(stroke(box or pick, T.Accent, 1, 0.4), "Color")
 
-			local box
-			if o.Search then
-				box = make("TextBox", {
-					Text = "", PlaceholderText = o.Search or "", PlaceholderColor3 = T.Sub, ClearTextOnFocus = false,
-					TextColor3 = T.Text, Font = Enum.Font.GothamMedium, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left,
-					BackgroundColor3 = T.Item, Size = UDim2.new(1, 0, 0, 30), LayoutOrder = 2, Parent = holder,
-				})
-				corner(box, 8)
-				make("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8), Parent = box })
-				bind(box:GetPropertyChangedSignal("Text"), function() if o.OnSearch then o.OnSearch(box.Text) end end)
-			end
-
-			local grid = auto({ LayoutOrder = 3, Parent = holder })
-			make("UIGridLayout", { CellSize = o.Columns == 1 and UDim2.new(1, 0, 0, 32) or UDim2.new(0.5, -3, 0, 32), CellPadding = UDim2.fromOffset(6, 6), SortOrder = Enum.SortOrder.LayoutOrder, Parent = grid })
+			local grid = make("ScrollingFrame", { Size = UDim2.new(1, 0, 0, 0), BackgroundTransparency = 1, ScrollBarThickness = 3, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, Visible = false, LayoutOrder = 2, Parent = holder })
+			tint(grid, "ScrollBarImageColor3")
+			make("UIGridLayout", { CellSize = o.Columns == 1 and UDim2.new(1, -6, 0, 32) or UDim2.new(0.5, -6, 0, 32), CellPadding = UDim2.fromOffset(6, 6), SortOrder = Enum.SortOrder.LayoutOrder, Parent = grid })
 
 			local btns, items = {}, {}
 			local function paint(i)
@@ -1274,7 +1271,11 @@ function NeoHub:CreateWindow(cfg)
 						paint(i)
 					end
 					for i = #items + 1, #btns do btns[i].Visible = false end
+					local rows = math.ceil(#items / (o.Columns == 1 and 1 or 2))
+					grid.Visible = rows > 0
+					grid.Size = UDim2.new(1, 0, 0, math.max(math.min(rows, 5) * 38 - 6, 0))
 				end,
+				Top = function() grid.CanvasPosition = Vector2.zero end,
 				SetButton = function(_, text) if pick then pick.Text = text end end,
 				Clear = function() if box then box.Text = "" end end,
 			}
