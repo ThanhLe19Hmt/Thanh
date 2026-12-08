@@ -1789,6 +1789,7 @@ Window = Library:CreateWindow({
 
 local function unload()
     if not alive then return end
+    if SB and SB.stopAutoSummon then pcall(SB.stopAutoSummon) end -- don't leave the game's Auto Summon running
     alive = false
     CONFIG.Enabled = false
     CONFIG.AutoFarm = false
@@ -1921,121 +1922,129 @@ if not IN_RAID_MAP then
             farmEngaged = false
         end
     end})
-    local s3 = page:CreateSection("💀 VON JOESTAR", "Left")
-    local vonPara
-    local vonTog = s3:Toggle({Title = "Auto VON JOESTAR", Id = "VON_ENABLED", Value = false, Callback = function(v)
-        if CONFIG.bossGuard("VON", v) then return end
-        VON.enabled = v
-        bossRefreshLocks()
-        STORE.skip["Von Soul"] = v or nil -- Auto Store must never put the Von Soul back
-        -- clean reset every time it is switched (ON or OFF): no stale state survives
-        VON.gen = VON.gen + 1
-        VON.busy = false; VON.state = "idle"; VON.tries = 0; VON.cooldownUntil = 0; VON.farmJester = false; VON.lastIslandTp = 0
-        bossLocked = false; currentTarget = nil; farmEngaged = false
-        VON.status = v and "ON" or "OFF"
-    end})
-    BOSSAUTO.VON = { title = "Auto VON JOESTAR", tog = CONFIG.togRef("Auto VON JOESTAR", vonTog), isOn = function() return VON.enabled end, off = function()
-        VON.enabled = false; STORE.skip["Von Soul"] = nil
-        VON.gen = VON.gen + 1
-        VON.busy = false; VON.state = "idle"; VON.tries = 0; VON.cooldownUntil = 0; VON.farmJester = false
-        bossLocked = false; currentTarget = nil; farmEngaged = false; VON.status = "OFF"
-    end }
-    vonPara = s3:Paragraph({Title = "Status", Content = "OFF"})
-    VON.setStatus = function(m) VON.status = m; pcall(function() vonPara:SetContent(m) end) end
-    local s4 = page:CreateSection("👹 Boss Summon (NPC)", "Left")
-    local sbPara
-    s4:Dropdown({Title = "Summon boss", Options = {"Flashy Flash", "Sukuna", "Aizen", "Kokushibo", "Sung Jinwoo", "Okarun", "Modulo Yuji", "Jotaro"}, Multi = false, Value = "Jotaro", Callback = function(v)
+    -- ===== ONE merged section: pick the boss to auto-summon, ONE toggle, ONE status =====
+    -- The six separate features (VON / SB list / Giorno / WoU / Homelander / Gyutaro) keep their own loops;
+    -- this UI only decides which ONE of them is running.
+    local sM = page:CreateSection("👹 Auto Boss Summon", "Left")
+    local BOSS_CHOICES = {
+        { label = "Von Joestar",  key = "VON" },
+        { label = "Giorno",       key = "GI" },
+        { label = "WoU",          key = "WOU" },
+        { label = "Homelander",   key = "HL" },
+        { label = "Gyutaro",      key = "GYU" },
+        { label = "Flashy Flash", key = "SB", sb = "Flashy Flash" },
+        { label = "Sukuna",       key = "SB", sb = "Sukuna" },
+        { label = "Aizen",        key = "SB", sb = "Aizen" },
+        { label = "Kokushibo",    key = "SB", sb = "Kokushibo" },
+        { label = "Sung Jinwoo",  key = "SB", sb = "Sung Jinwoo" },
+        { label = "Okarun",       key = "SB", sb = "Okarun" },
+        { label = "Modulo Yuji",  key = "SB", sb = "Modulo Yuji" },
+        { label = "Jotaro",       key = "SB", sb = "Jotaro" },
+    }
+    local BOSS_BY_LABEL, BOSS_LABELS = {}, {}
+    for _, c in ipairs(BOSS_CHOICES) do BOSS_BY_LABEL[c.label] = c; table.insert(BOSS_LABELS, c.label) end
+
+    -- start / stop of each feature (same state resets the six old toggles did)
+    local function genericImpl(M, extra)
+        local function reset()
+            M.gen = M.gen + 1 -- invalidate any sequence already in progress
+            M.busy = false; M.state = "idle"; M.tries = 0; M.cooldownUntil = 0; M.farmMob = nil; M.lastMsg = nil
+            if extra then extra() end
+            bossLocked = false; currentTarget = nil; farmEngaged = false
+        end
+        return {
+            on = function() M.enabled = true; reset() end,
+            off = function() M.enabled = false; reset() end,
+        }
+    end
+    local BOSS_IMPL = {
+        VON = {
+            on = function()
+                VON.enabled = true; STORE.skip["Von Soul"] = true -- Auto Store must never put the Von Soul back
+                VON.gen = VON.gen + 1
+                VON.busy = false; VON.state = "idle"; VON.tries = 0; VON.cooldownUntil = 0; VON.farmJester = false; VON.lastIslandTp = 0; VON.lastMsg = nil
+                bossLocked = false; currentTarget = nil; farmEngaged = false
+            end,
+            off = function()
+                VON.enabled = false; STORE.skip["Von Soul"] = nil
+                VON.gen = VON.gen + 1
+                VON.busy = false; VON.state = "idle"; VON.tries = 0; VON.cooldownUntil = 0; VON.farmJester = false; VON.lastMsg = nil
+                bossLocked = false; currentTarget = nil; farmEngaged = false
+            end,
+        },
+        SB = (function()
+            local g = genericImpl(SB)
+            local off = g.off
+            g.off = function()
+                off()
+                if SB.stopAutoSummon then SB.stopAutoSummon() end -- also stop the game's own Auto Summon
+            end
+            return g
+        end)(),
+        GI = genericImpl(GI),
+        WOU = genericImpl(WOU, function() WOU.lastFire = 0 end),
+        HL = genericImpl(HL),
+        GYU = genericImpl(GYU, function() GYU.lastFire = 0 end),
+    }
+
+    local bossSumPara
+    local bossSumOn = false
+    local bossChoice = BOSS_BY_LABEL["Jotaro"]
+    local activeKey = nil
+    local function stopActive()
+        if not activeKey then return false end
+        local k = activeKey
+        activeKey = nil
+        BOSS_IMPL[k].off()
+        return true
+    end
+    local function startChoice()
+        stopActive() -- only ONE feature may run at a time
+        if bossChoice.sb then SB.selected = bossChoice.sb end
+        activeKey = bossChoice.key
+        BOSS_IMPL[bossChoice.key].on()
+    end
+
+    sM:Dropdown({Title = "Select boss", Options = BOSS_LABELS, Multi = false, Value = "Jotaro", Callback = function(v)
         local name = type(v) == "table" and v[1] or v
-        if type(name) == "string" and name ~= "" then
-            SB.selected = name
-            SB.gen = SB.gen + 1 -- fresh state when the choice changes
-            SB.busy = false; SB.state = "idle"; SB.tries = 0; SB.cooldownUntil = 0; SB.farmMob = nil
-            bossLocked = false; currentTarget = nil
+        local c = type(name) == "string" and BOSS_BY_LABEL[name] or nil
+        if not c then return end
+        local changed = c ~= bossChoice
+        bossChoice = c
+        if c.sb then SB.selected = c.sb end
+        if changed and bossSumOn then
+            startChoice() -- switched while running: stop the old boss feature, start the new one
         end
     end})
-    local sbTog = s4:Toggle({Title = "Auto Boss Summon", Id = "SB_ENABLED", Value = false, Callback = function(v)
-        if CONFIG.bossGuard("SB", v) then return end
-        SB.enabled = v
-        bossRefreshLocks()
-        SB.gen = SB.gen + 1
-        SB.busy = false; SB.state = "idle"; SB.tries = 0; SB.cooldownUntil = 0; SB.farmMob = nil
-        bossLocked = false; currentTarget = nil; farmEngaged = false
+    local bossTog = sM:Toggle({Title = "Auto Boss Summon", Id = "BOSSSUM_ENABLED", Value = false, Callback = function(v)
+        bossSumOn = v and true or false
+        if v then
+            startChoice()
+        else
+            if stopActive() and bossSumPara then pcall(function() bossSumPara:SetContent("OFF") end) end
+            bossLocked = false; currentTarget = nil; farmEngaged = false
+        end
     end})
-    BOSSAUTO.SB = { title = "Auto Boss Summon", tog = CONFIG.togRef("Auto Boss Summon", sbTog), isOn = function() return SB.enabled end, off = function()
-        SB.enabled = false; SB.gen = SB.gen + 1
-        SB.busy = false; SB.state = "idle"; SB.tries = 0; SB.cooldownUntil = 0; SB.farmMob = nil
-        bossLocked = false; currentTarget = nil; farmEngaged = false
-    end }
-    sbPara = s4:Paragraph({Title = "Status", Content = "OFF"})
-    SB.setStatus = function(m) pcall(function() sbPara:SetContent(m) end) end
-    local s5 = page:CreateSection("🏆 Auto Boss Giorno", "Right")
-    local giPara
-    local giTog = s5:Toggle({Title = "Auto Boss Giorno", Id = "GI_ENABLED", Value = false, Callback = function(v)
-        if CONFIG.bossGuard("GI", v) then return end
-        GI.enabled = v
-        bossRefreshLocks()
-        GI.gen = GI.gen + 1
-        GI.busy = false; GI.state = "idle"; GI.tries = 0; GI.cooldownUntil = 0; GI.farmMob = nil
-        bossLocked = false; currentTarget = nil; farmEngaged = false
-    end})
-    BOSSAUTO.GI = { title = "Auto Boss Giorno", tog = CONFIG.togRef("Auto Boss Giorno", giTog), isOn = function() return GI.enabled end, off = function()
-        GI.enabled = false; GI.gen = GI.gen + 1
-        GI.busy = false; GI.state = "idle"; GI.tries = 0; GI.cooldownUntil = 0; GI.farmMob = nil
-        bossLocked = false; currentTarget = nil; farmEngaged = false
-    end }
-    giPara = s5:Paragraph({Title = "Status", Content = "OFF"})
-    GI.setStatus = function(m) pcall(function() giPara:SetContent(m) end) end
-    local s6 = page:CreateSection("🌀 Auto Boss WoU", "Right")
-    local wouPara
-    local wouTog = s6:Toggle({Title = "Auto Boss WoU", Id = "WOU_ENABLED", Value = false, Callback = function(v)
-        if CONFIG.bossGuard("WOU", v) then return end
-        WOU.enabled = v
-        bossRefreshLocks()
-        WOU.gen = WOU.gen + 1
-        WOU.busy = false; WOU.state = "idle"; WOU.tries = 0; WOU.cooldownUntil = 0; WOU.farmMob = nil; WOU.lastFire = 0
-        bossLocked = false; currentTarget = nil; farmEngaged = false
-    end})
-    BOSSAUTO.WOU = { title = "Auto Boss WoU", tog = CONFIG.togRef("Auto Boss WoU", wouTog), isOn = function() return WOU.enabled end, off = function()
-        WOU.enabled = false; WOU.gen = WOU.gen + 1
-        WOU.busy = false; WOU.state = "idle"; WOU.tries = 0; WOU.cooldownUntil = 0; WOU.farmMob = nil; WOU.lastFire = 0
-        bossLocked = false; currentTarget = nil; farmEngaged = false
-    end }
-    wouPara = s6:Paragraph({Title = "Status", Content = "OFF"})
-    WOU.setStatus = function(m) pcall(function() wouPara:SetContent(m) end) end
-    local s7 = page:CreateSection("🦸 Auto Boss Homelander", "Right")
-    local hlPara
-    local hlTog = s7:Toggle({Title = "Auto Boss Homelander", Id = "HL_ENABLED", Value = false, Callback = function(v)
-        if CONFIG.bossGuard("HL", v) then return end
-        HL.enabled = v
-        bossRefreshLocks()
-        HL.gen = HL.gen + 1
-        HL.busy = false; HL.state = "idle"; HL.tries = 0; HL.cooldownUntil = 0; HL.farmMob = nil
-        bossLocked = false; currentTarget = nil; farmEngaged = false
-    end})
-    BOSSAUTO.HL = { title = "Auto Boss Homelander", tog = CONFIG.togRef("Auto Boss Homelander", hlTog), isOn = function() return HL.enabled end, off = function()
-        HL.enabled = false; HL.gen = HL.gen + 1
-        HL.busy = false; HL.state = "idle"; HL.tries = 0; HL.cooldownUntil = 0; HL.farmMob = nil
-        bossLocked = false; currentTarget = nil; farmEngaged = false
-    end }
-    hlPara = s7:Paragraph({Title = "Status", Content = "OFF"})
-    HL.setStatus = function(m) pcall(function() hlPara:SetContent(m) end) end
-    local s8 = page:CreateSection("👺 Auto Boss Gyutaro", "Left")
-    local gyuPara
-    local gyuTog = s8:Toggle({Title = "Auto Boss Gyutaro", Id = "GYU_ENABLED", Value = false, Callback = function(v)
-        if CONFIG.bossGuard("GYU", v) then return end
-        GYU.enabled = v
-        bossRefreshLocks()
-        GYU.gen = GYU.gen + 1
-        GYU.busy = false; GYU.state = "idle"; GYU.tries = 0; GYU.cooldownUntil = 0; GYU.farmMob = nil; GYU.lastFire = 0
-        bossLocked = false; currentTarget = nil; farmEngaged = false
-    end})
-    BOSSAUTO.GYU = { title = "Auto Boss Gyutaro", tog = CONFIG.togRef("Auto Boss Gyutaro", gyuTog), isOn = function() return GYU.enabled end, off = function()
-        GYU.enabled = false; GYU.gen = GYU.gen + 1
-        GYU.busy = false; GYU.state = "idle"; GYU.tries = 0; GYU.cooldownUntil = 0; GYU.farmMob = nil
-        bossLocked = false; currentTarget = nil; farmEngaged = false
-    end }
-    gyuPara = s8:Paragraph({Title = "Status", Content = "OFF"})
-    GYU.setStatus = function(m) pcall(function() gyuPara:SetContent(m) end) end
+    bossTog = CONFIG.togRef("Auto Boss Summon", bossTog)
+    bossSumPara = sM:Paragraph({Title = "Status", Content = "OFF"})
+    local function bossSetStatus(m) pcall(function() bossSumPara:SetContent(m) end) end
+    VON.setStatus = function(m) VON.status = m; bossSetStatus(m) end
+    SB.setStatus, GI.setStatus, WOU.setStatus, HL.setStatus, GYU.setStatus = bossSetStatus, bossSetStatus, bossSetStatus, bossSetStatus, bossSetStatus
+
+    -- used by the safety stops inside the features (BOSSAUTO.X.off(); setTog(BOSSAUTO.X.tog, false))
+    local function bossAutoEntry(key, title, M)
+        BOSSAUTO[key] = { title = title, tog = bossTog, isOn = function() return M.enabled end, off = function()
+            if activeKey == key then activeKey = nil end
+            BOSS_IMPL[key].off()
+            bossSumOn = false
+        end }
+    end
+    bossAutoEntry("VON", "Auto VON JOESTAR", VON)
+    bossAutoEntry("SB", "Auto Boss Summon", SB)
+    bossAutoEntry("GI", "Auto Boss Giorno", GI)
+    bossAutoEntry("WOU", "Auto Boss WoU", WOU)
+    bossAutoEntry("HL", "Auto Boss Homelander", HL)
+    bossAutoEntry("GYU", "Auto Boss Gyutaro", GYU)
     local BOSS_LIST = {"Speed", "Doraemon", "Rune User1", "Rune User2", "Rune User3", "Key Man", "Beast Warriors", "Cloud Pirate", "Akaza", "Itachi", "Clover Man", "Vergil", "Spaceship"}
     local bossStatusPara = s2:Paragraph({Title = "Boss spawn", Content = "Scanning..."})
     local BOSS_SET, lastSeen = {}, {}
@@ -2181,7 +2190,7 @@ do
         end})
     end
 
-    sSkill:Toggle({Title = "Auto Transform", Desc = "Autu Transform: Von Joestar(F), Alucard(F), Gohan Beast(V), Gear5(Z), Gyutaro(F), Boros(Z).", Id = "AUTO_TRANSFORM", Value = false, Callback = function(v)
+    sSkill:Toggle({Title = "Auto Transform", Desc = "Autu Transform: Von Joestar(F), Alucard(F), Gohan Beast(V), Gear5(Z), Gyutaro(F), Boros(Z), SPOH(F).", Id = "AUTO_TRANSFORM", Value = false, Callback = function(v)
         CONFIG.AutoTransform = v
     end})
 
@@ -2865,6 +2874,22 @@ do
 -- idle -> System.Summon:FireServer(boss, SB_SUMMON_FLAG) (one packet, no GUI, no TP, no click)
 --      -> pending -> fighting -> idle. Nothing is taken out of storage.
 local SB_SUMMON_FLAG = true -- 2nd argument of the packet, exactly as the game sends it (change to false if it never summons)
+local SB_STOP_FLAG = false -- 2nd argument that switches the game's own "Auto Summon" OFF again (same remote, flag = false)
+
+-- The packet Summon:FireServer(boss, true) also switches ON the game's server-side Auto Summon for that boss, so just
+-- stopping this script's loop is not enough: the game keeps summoning. Whenever the toggle goes OFF (or the boss
+-- changes / another Auto Boss takes over / the hub unloads) we send the matching "off" packet once.
+function SB.stopAutoSummon()
+    local boss = SB.sentBoss
+    if not boss then return end -- we never sent a summon packet, so there is no game-side Auto Summon to turn off
+    SB.sentBoss = nil
+    pcall(function()
+        local sys = ReplicatedStorage:FindFirstChild("System")
+        local remote = sys and sys:FindFirstChild("Summon")
+        if remote then remote:FireServer(boss, SB_STOP_FLAG) end
+    end)
+end
+
 local function sbStatus(m) if SB.setStatus and m ~= SB.lastMsg then SB.lastMsg = m; SB.setStatus(m) end end
 
 local function sbWatch(model)
@@ -2929,6 +2954,7 @@ end
 
 local function sbStep(gen)
     local function cur() return SB.enabled and SB.gen == gen end
+    if not cur() then return end -- stop immediately when Auto Boss Summon is switched OFF
     if VON.enabled or GI.enabled or WOU.enabled or HL.enabled or GYU.enabled then sbStatus("Turn off the other Auto Boss toggles first"); return end
     local boss = SB.find()
     if boss then
@@ -2937,13 +2963,13 @@ local function sbStep(gen)
         return
     end
     if SB.state == "fighting" then
-        SB.state = "idle"; SB.cooldownUntil = tick() + 0.3
+        SB.state = "idle"; SB.cooldownUntil = tick() + 3 -- grace: the game's own Auto Summon may respawn it by itself
         sbStatus("Boss defeated - next round")
         return
     end
     if SB.state == "pending" then
         if SB.spawnSeq > SB.spawnAtFire then -- spawned and already dead
-            SB.state = "idle"; SB.cooldownUntil = tick() + 0.2
+            SB.state = "idle"; SB.cooldownUntil = tick() + 3
             sbStatus("Boss killed instantly - next round")
             return
         end
@@ -2962,9 +2988,11 @@ local function sbStep(gen)
             local char = LP.Character
             local isl = char and char:GetAttribute("Island")
             if type(isl) == "string" and isl ~= req.island and tick() - SB.lastIslandTp > 5 then
+                if not cur() then return end
                 SB.lastIslandTp = tick()
                 sbStatus("Going to " .. req.island .. "...")
                 goToIsland(req.island)
+                if not cur() then return end
             end
             return
         end
@@ -2973,6 +3001,9 @@ local function sbStep(gen)
         SB.farmMob = nil
     end
     if tick() < SB.cooldownUntil then return end
+    -- HARD LOCK: never send a 2nd summon packet while the previous one is still unresolved. This timer lives on SB
+    -- (not reset by toggling / changing boss / restarting the loop), so no race can burn a second set of items.
+    if tick() < (SB.nextFireAt or 0) then sbStatus("Waiting for the previous summon to resolve..."); return end
     if SB.tries >= 3 then
         sbStatus("Summon failed 3 times - pausing 10s")
         SB.tries = 0; SB.cooldownUntil = tick() + 10
@@ -2987,11 +3018,24 @@ local function sbStep(gen)
         if not remote then sbStatus("Summon remote not found"); SB.cooldownUntil = tick() + 3; return end
 
         local function fireAndCheck()
+            -- Re-check immediately before the remote call: disabling the toggle must cancel
+            -- a delayed NPC retry instead of allowing one last boss summon.
+            if not cur() then return false end
+            if SB.find() then return true end -- the boss is already there (game auto summon / earlier packet): don't send another
+            if tick() < (SB.nextFireAt or 0) then return false end
+            SB.nextFireAt = tick() + 12 -- locked until this packet is confirmed or 12s pass
             SB.spawnAtFire = SB.spawnSeq
+            local req2 = SB_REQ[SB.selected]
+            local itemBefore = req2 and itemCount(req2.item) or nil
+            SB.sentBoss = SB.selected -- remember it so switching OFF can cancel the game's Auto Summon
             pcall(function() remote:FireServer(SB.selected, SB_SUMMON_FLAG) end) -- ONE packet, no GUI
             local t = tick()
-            while cur() and tick() - t < 3 do
-                if SB.spawnSeq > SB.spawnAtFire or SB.find() then return true end
+            -- wait long enough for a slow server: a boss that spawns late is NOT a failed summon
+            while tick() - t < 8 do
+                if SB.spawnSeq > SB.spawnAtFire or SB.find() then SB.nextFireAt = tick() + 1.5; return true end
+                -- items already taken = the server accepted the summon, never fire again for it
+                if itemBefore and itemCount(req2.item) < itemBefore then return true end
+                if not cur() then return false end
                 task.wait(0.1)
             end
             return false
@@ -3012,6 +3056,7 @@ local function sbStep(gen)
                 local npcPos = npcPosition(npc)
                 root.CFrame = CFrame.new(npcPos + Vector3.new(0, 3, 6))
                 task.wait(0.4)
+                if not cur() then SB.busy = false; return end
                 spawned = fireAndCheck()
                 SB.busy = false
             else
@@ -4136,25 +4181,19 @@ local function rotateTo(target, char, bp)
 end
 
 local function castSkill(tool, key, char, bp)
-    skillLock = true
-    local result = "no response"
-    pcall(function()
-        if firstHeldTool() ~= tool and not rotateTo(tool, char, bp) then
-            result = "could not reorder"
-            return
-        end
-        sendSkill(key)
-        local t0 = tick()
-        repeat
-            task.wait()
-            if tool:GetAttribute(key) == true or char:GetAttribute("Skilling") == true then
-                result = "OK"
-                return
-            end
-        until tick() - t0 > 0.5
-    end)
-    skillLock = false
-    return result
+    if firstHeldTool() ~= tool then
+        skillLock = true
+        pcall(rotateTo, tool, char, bp)
+        skillLock = false
+        if firstHeldTool() ~= tool then return "could not reorder" end
+    end
+    sendSkill(key)
+    local t0 = tick()
+    repeat
+        task.wait()
+        if tool:GetAttribute(key) == true then return "OK" end
+    until tick() - t0 > 0.12
+    return "sent"
 end
 
 local function castAlone(tool, key, char, bp, doneFn)
@@ -4189,6 +4228,7 @@ end
 -- match = lowercase substring of the Tool name. stateAttrs = optional Character/Tool attribute names
 -- that are true while transformed (fill in after running the transform scanner).
 local TRANSFORMS = {
+    { match = "spoh",    key = "F", stateAttrs = { "SPOH" } }, -- SPOH transform on F
     { match = "alucard", key = "F", stateAttrs = { "Alucard" } },
     { match = "gohan",   key = "V", stateAttrs = {} },
     { match = "von joestar", key = "F", stateAttrs = { "TUSK" } }, -- verified: Character attr TUSK false -> true
@@ -4283,7 +4323,6 @@ task.spawn(function()
                 if on then transformTries[t] = nil end
                 if info and not on
                     and (transformTries[t] or 0) < 3 and t:GetAttribute(info.key) ~= true then
-                    if char:GetAttribute("Skilling") == true then did = true; break end
                     skillWindowUntil = tick() + 0.6
                     dbg("Transforming: " .. t.Name .. " [" .. info.key .. "]")
                     local res = castAlone(t, info.key, char, bp, hasAttr and function() return (transformState(t, info, char)) end or nil)
@@ -4325,7 +4364,7 @@ task.spawn(function()
                     and toolHasKey(tool, k) and tool:GetAttribute(k) ~= true
                     and not (usedSet and usedSet[k]) then
                     local id = tool.Name .. "|" .. k
-                    if not lastTry[id] or now - lastTry[id] >= 0.6 then return k end
+                    if not lastTry[id] or now - lastTry[id] >= 0.1 then return k end
                 end
             end
         end
@@ -4350,16 +4389,19 @@ task.spawn(function()
         end
         if not pickKey then dbg("Waiting: all enabled skills are on cooldown (" .. #order .. " weapons held)"); continue end
 
-        -- a skill is ready: pause basic attacks so it can start (the server rejects skills
-        -- while the character is still "Skilling")
-        skillWindowUntil = tick() + 0.4
-        if char:GetAttribute("Skilling") == true then dbg("Waiting: a skill is playing"); continue end
-
-        lastTry[pickTool.Name .. "|" .. pickKey] = now
-        rrUsed[pickKey] = true
-        dbg(string.format("Casting: %s [%s] (%d weapons held)", pickTool.Name, pickKey, #order))
-        local res = castSkill(pickTool, pickKey, char, bp)
-        lastCast = string.format("%s [%s] -> %s", pickTool.Name, pickKey, res)
+        -- bỏ chặn "Skilling": gửi skill ngay khi sẵn sàng, không đợi boss/animation
+        skillWindowUntil = tick() + 0.1
+        local casted = 0
+        for _ = 1, 4 do -- bắn liên tiếp mọi skill đang sẵn sàng của weapon này trong 1 lượt
+            local k = readyKey(pickTool, rrUsed)
+            if not k then break end
+            lastTry[pickTool.Name .. "|" .. k] = tick()
+            rrUsed[k] = true
+            local res = castSkill(pickTool, k, char, bp)
+            lastCast = string.format("%s [%s] -> %s", pickTool.Name, k, res)
+            casted += 1
+        end
+        dbg(string.format("Casting: %s (%d skills, %d weapons held)", pickTool.Name, casted, #order))
     end
 end)
 
