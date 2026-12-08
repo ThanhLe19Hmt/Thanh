@@ -388,7 +388,7 @@ function NeoHub:CreateWindow(cfg)
 	local logo = make("ImageLabel", { Image = icon, BackgroundColor3 = T.Hover, ScaleType = Enum.ScaleType.Crop, Size = UDim2.fromOffset(26, 26), Position = UDim2.new(0, 12, 0.5, -13), Parent = top })
 	make("UICorner", { CornerRadius = UDim.new(0.5, 0), Parent = logo })
 	tint(stroke(logo, T.Accent, 1.2, 0.2), "Color")
-	make("TextLabel", { Text = cfg.Subtitle or "v1.1", TextColor3 = T.Sub, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(120, 2), Size = UDim2.new(0, 60, 1, 0), Parent = top })
+	make("TextLabel", { Text = cfg.Subtitle or "", TextColor3 = T.Sub, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(120, 2), Size = UDim2.new(0, 60, 1, 0), Parent = top })
 	local line = make("Frame", { Position = UDim2.fromOffset(0, 42), Size = UDim2.new(1, 0, 0, 1), BackgroundColor3 = T.Accent, Parent = main })
 	tint(line, "BackgroundColor3")
 	line.BackgroundTransparency = 0.45
