@@ -607,7 +607,7 @@ function Teleport(Pos)
     end
 end
 local Library = loadstring(game:HttpGet(
-    "https://raw.githubusercontent.com/ThanhLe19Hmt/Thanh/refs/heads/main/MarvenRizLib.lua"
+    "https://raw.githubusercontent.com/ThanhLe19Hmt/Thanh/refs/heads/main/NeoHub.lua"
 ))()
 MySaveManager = Library.SaveManager
 MOON_PLACE_ID = 82878101790702
@@ -617,17 +617,11 @@ IS_MOON_MAP = (game.PlaceId == MOON_PLACE_ID)
 IS_SEA2_MAP = (game.PlaceId == SEA2_PLACE_ID)
 IS_RAID_TOP_MAP = (game.PlaceId == RAID_TOP_PLACE_ID)
 Window = Library:CreateWindow({
-    Title = "MarvenRiz Hub",
-    Subtitle = "Map : Rock Fruit",
-    Size = UDim2.fromOffset(500, 370),
-    AccentColor = Color3.fromRGB(50, 150, 255),
-    SideBarWidth = 120,
-    Logo = "rbxassetid://87526284179554",
-    LogoSize = 32,
-    SphereText = false,
-    SphereImage = "rbxassetid://87526284179554",
-    SphereIconSize = 38,
-    Map = "RockFruit"
+    Title = "NeoHub",
+	Subtitle = "",
+	Map = "Rock Fruit",
+	ConfigName = "RockFruit",
+	Key = Enum.KeyCode.RightControl, -- phím mặc định; đổi trong Settings > Khác sẽ được lưu và ưu tiên
 })
 function _G.SeaNotify(title, desc, duration)
     pcall(function()
