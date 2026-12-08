@@ -166,6 +166,7 @@ local function make(class, props, kids)
 		o.Font = Enum.Font.GothamMedium
 		o.TextColor3 = T.Text
 		o.TextSize = 13
+		if props.TextWrapped ~= true then o.TextTruncate = Enum.TextTruncate.AtEnd end
 	end
 	for k, v in pairs(props) do o[k] = v end
 	if kids then for _, c in ipairs(kids) do c.Parent = o end end
@@ -492,7 +493,12 @@ function NeoHub:CreateWindow(cfg)
 		tint(stroke(pop, T.Accent, 1, 0.3), "Color")
 		local lbl = make("TextLabel", { Text = text, TextSize = 12, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, Position = UDim2.fromOffset(10, 8), Size = UDim2.new(1, -20, 0, 10), ZIndex = 41, Parent = pop })
 		local function place()
-			local h = math.max(lbl.TextBounds.Y, 14) + 16
+			local th = lbl.TextBounds.Y
+			local okm, szm = pcall(function() return game:GetService("TextService"):GetTextSize(text, 12, lbl.Font, Vector2.new(210, 10000)) end)
+			if okm then th = math.max(th, szm.Y) end
+			th = math.max(th, 14)
+			lbl.Size = UDim2.new(1, -20, 0, th)
+			local h = th + 16
 			pop.Size = UDim2.fromOffset(230, h)
 			local rel = (btn.AbsolutePosition - main.AbsolutePosition) / sc
 			local mw, mh = main.AbsoluteSize.X / sc, main.AbsoluteSize.Y / sc
@@ -904,13 +910,17 @@ function NeoHub:CreateWindow(cfg)
 			local qb = make("TextButton", { Text = "?", Font = Enum.Font.GothamBold, TextSize = 11, TextColor3 = T.Sub, BackgroundColor3 = T.Btn, Size = UDim2.fromOffset(18, 18), ZIndex = 6, Parent = f })
 			make("UICorner", { CornerRadius = UDim.new(0.5, 0), Parent = qb })
 			tint(stroke(qb, T.Accent, 1, 0.5), "Color")
+			if lbl then lbl.Size = UDim2.new(lbl.Size.X.Scale, lbl.Size.X.Offset - 26, lbl.Size.Y.Scale, lbl.Size.Y.Offset) end
 			local function pos()
-				local lx = lbl and (lbl.Position.X.Offset + lbl.TextBounds.X) or 12
+				local lx = lbl and (lbl.Position.X.Offset + math.min(lbl.TextBounds.X, lbl.AbsoluteSize.X)) or 12
 				local cy = lbl and (lbl.Position.Y.Offset + lbl.Size.Y.Offset / 2) or 19
 				qb.Position = UDim2.fromOffset(lx + 8, cy - 9)
 			end
 			pos()
-			if lbl then bind(lbl:GetPropertyChangedSignal("TextBounds"), pos) end
+			if lbl then
+				bind(lbl:GetPropertyChangedSignal("TextBounds"), pos)
+				bind(lbl:GetPropertyChangedSignal("AbsoluteSize"), pos)
+			end
 			bind(qb.MouseEnter, function() qHover = true; tw(qb, FAST, { BackgroundColor3 = T.BtnH }) end)
 			bind(qb.MouseLeave, function() qHover = false; tw(qb, FAST, { BackgroundColor3 = T.Btn }) end)
 			bind(qb.MouseButton1Click, function()
@@ -1504,8 +1514,7 @@ function NeoHub:CreateWindow(cfg)
 	end
 
 	--// TAB CÀI ĐẶT SẴN (màu, độ trong suốt, kích thước, cấu hình theo tên)
-	function Window:CreateSettingsTab(name)
-		local tab = Window:CreateTab(name or "Settings")
+	local function buildSettings(tab)
 		local L, R = tab:CreateColumns({ Ratio = 0.5 })
 		local uiT = L:CreateGroup("Giao diện")
 		local miscT = L:CreateGroup("Khác")
@@ -1678,6 +1687,8 @@ function NeoHub:CreateWindow(cfg)
 		})
 		return tab
 	end
+	function Window:BuildSettings(tab) return buildSettings(tab) end
+	function Window:CreateSettingsTab(name) return buildSettings(Window:CreateTab(name or "Settings")) end
 
 	function Window:SetAccent(c) setColor(c) end
 	function Window:SetTransparency(v) alpha = math.clamp(tonumber(v) or 0, 0, 0.95); applyAlpha() end
@@ -2247,53 +2258,18 @@ local function BuildElements(Window, sub, prefix)
 	return Elements
 end
 
---// ===== BuildConfigTab (tab Config có sẵn: UI, theme, save manager) =====
+--// ===== BuildConfigTab: tab Config = toàn bộ tính năng Setting có sẵn của NeoHub =====
 function SaveManager:BuildConfigTab(tab, folderName)
-	self:SetFolder(folderName or self.Folder)
-	if not tab or not tab.CreatePage then
+	if folderName then self:SetFolder(folderName) end
+	if not tab or not tab.Native then
 		warn("SaveManager:BuildConfigTab expects a Tab object returned by Window:CreateTab(...)")
 		return
 	end
-	local Page = tab:CreatePage("Config")
-	local UISection = Page:CreateSection("UI Settings")
-	if self.Window then
-		local window = self.Window
-		UISection:Slider({
-			Title = "Menu Transparency (%)", Min = 0, Max = 90,
-			Value = math.floor(MenuTransparency * 100 + 0.5),
-			Callback = function(v) window:SetTransparency(v / 100) end,
-		})
-		local ThemeSection = Page:CreateSection("Menu Theme")
-		ThemeSection:ColorPicker({ Title = "Accent Color", Value = AccentColor, Callback = function(c) Library:SetTheme(c, nil) end })
-		ThemeSection:ColorPicker({ Title = "Secondary Color", Value = SecondaryColor, Callback = function(c) Library:SetTheme(nil, c) end })
-		ThemeSection:Button({ Title = "Random Color", Callback = function() Library:SetThemeUI(Library:RandomTheme()) end })
-		local autoToken = 0
-		ThemeSection:Toggle({
-			Title = "Auto Change Color (1s)", Value = false,
-			Callback = function(on)
-				autoToken = autoToken + 1
-				local token = autoToken
-				if not on then return end
-				task.spawn(function()
-					local curA, curB = AccentColor, SecondaryColor
-					while autoToken == token and window.Native:IsAlive() do
-						local a, b = Library:RandomTheme()
-						for i = 1, 8 do
-							if autoToken ~= token then return end
-							Library:SetThemeUI(curA:Lerp(a, i / 8), curB:Lerp(b, i / 8))
-							task.wait(0.1)
-						end
-						curA, curB = a, b
-						task.wait(0.2)
-					end
-				end)
-			end,
-		})
-		ThemeSection:Button({ Title = "Reset Theme", Callback = function() Library:ResetTheme() end })
-	end
-	local SaveSection = Page:CreateSection("Save Manager")
-	SaveSection:AddConfigManager(self.Folder)
-	return Page, UISection, SaveSection
+	if tab.Locked then return end
+	local win = self.Window
+	if not win then return end
+	win.Native:BuildSettings(tab.Native)
+	return tab
 end
 
 --// ===== Window =====
