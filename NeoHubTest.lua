@@ -1484,16 +1484,15 @@ function NeoHub:CreateWindow(cfg)
 	--// TAB CÀI ĐẶT SẴN (màu, độ trong suốt, kích thước, cấu hình theo tên)
 	function Window:CreateSettingsTab(name)
 		local tab = Window:CreateTab(name or "Settings")
-		local colorT = tab:CreateSubTab("Màu sắc")
-		local themeT = tab:CreateSubTab("Màu giao diện")
-		local uiT = tab:CreateSubTab("Giao diện")
-		local cfgT = tab:CreateSubTab("Cấu hình")
-		local miscT = tab:CreateSubTab("Khác")
-		local sr, sg, sb, pk
+		local L, R = tab:CreateColumns({ Ratio = 0.5 })
+		local uiT = L:CreateGroup("Giao diện")
+		local miscT = L:CreateGroup("Khác")
+		local themeT = R:CreateGroup("Màu giao diện")
+		local cfgT = R:CreateGroup("Cấu hình")
+		local pk
 
-		--// MÀU SẮC
-		colorT:AddSection("Màu menu")
-		colorT:AddToggle({
+		--// GIAO DIỆN (trái)
+		uiT:AddToggle({
 			Name = "Tự đổi màu (mỗi 1 giây)", Flag = "__auto", Default = false,
 			Callback = function(v)
 				autoColor = v
@@ -1503,176 +1502,147 @@ function NeoHub:CreateWindow(cfg)
 				end
 			end,
 		})
-		colorT:AddPalette({
+		uiT:AddPalette({
 			Name = "Màu nhanh",
 			Colors = {
 				Color3.fromRGB(0, 140, 255), Color3.fromRGB(0, 220, 255), Color3.fromRGB(150, 80, 255),
 				Color3.fromRGB(255, 70, 160), Color3.fromRGB(255, 60, 70), Color3.fromRGB(255, 150, 30), Color3.fromRGB(40, 230, 120),
 			},
 			Callback = function(c)
-				sr:Set(c.R * 255, true); sg:Set(c.G * 255, true); sb:Set(c.B * 255, true)
 				if pk then pk:Set(c, true) end
 				setColor(c)
 			end,
 		})
-		colorT:AddSection("Bảng màu tự do")
-		pk = colorT:AddColorPicker({
-			Name = "Kéo để chọn bất kỳ màu nào", Default = manual,
-			Callback = function(c)
-				sr:Set(c.R * 255, true); sg:Set(c.G * 255, true); sb:Set(c.B * 255, true)
-				setColor(c)
-			end,
-		})
+		pk = uiT:AddColorPicker({ Name = "Màu chủ đạo (kéo để chọn)", Default = manual, Callback = function(c) setColor(c) end })
 		syncPicker = function(c) pk:Set(c, true) end
-		colorT:AddSection("Tinh chỉnh RGB")
-		local function fromSliders()
-			if not (sr and sg and sb) then return end
-			local c = Color3.fromRGB(sr:Get(), sg:Get(), sb:Get())
-			if pk then pk:Set(c, true) end
-			setColor(c)
-		end
-		sr = colorT:AddSlider({ Name = "Đỏ (R)", Flag = "__r", Min = 0, Max = 255, Default = math.floor(manual.R * 255 + 0.5), Callback = fromSliders })
-		sg = colorT:AddSlider({ Name = "Xanh lá (G)", Flag = "__g", Min = 0, Max = 255, Default = math.floor(manual.G * 255 + 0.5), Callback = fromSliders })
-		sb = colorT:AddSlider({ Name = "Xanh dương (B)", Flag = "__b", Min = 0, Max = 255, Default = math.floor(manual.B * 255 + 0.5), Callback = fromSliders })
-
-		--// MÀU GIAO DIỆN (nền, khung, nút, chữ)
-		themeT:AddInfo({ Title = "Tùy chỉnh màu giao diện", Text = "Kéo bảng màu để đổi từng phần. Chữ trên nút / công tắc tự sáng hoặc tối theo màu chủ đạo để luôn đọc được." })
-		local pickers = {}
-		local ROLE_UI = {
-			{ "BG", "Nền menu" }, { "Panel", "Nền thanh bên & thanh trên (mục chính)" }, { "Item", "Nền khung chức năng (mục con & chính)" },
-			{ "Btn", "Nút & thẻ mục con" }, { "Text", "Màu chữ" },
-		}
-		for _, ru in ipairs(ROLE_UI) do
-			local r = ru[1]
-			pickers[r] = themeT:AddColorPicker({
-				Name = ru[2], Default = T[r],
-				Callback = function(c) custom[r] = q(c); repaint() end,
-			})
-			reg["__c_" .. r] = {
-				Get = function() return custom[r] and toHex(custom[r]) or nil end,
-				Set = function(_, v)
-					custom[r] = fromHex(v)
-					repaint()
-					if pickers[r] then pickers[r]:Set(T[r], true) end
-				end,
-			}
-		end
-		themeT:AddButton({ Name = "Đặt lại màu giao diện", Callback = function()
-			for _, ru in ipairs(ROLE_UI) do custom[ru[1]] = nil; data["__c_" .. ru[1]] = nil end
-			repaint()
-			for _, ru in ipairs(ROLE_UI) do pickers[ru[1]]:Set(T[ru[1]], true) end
-		end })
-
-		--// GIAO DIỆN
-		uiT:AddSection("Hiển thị")
 		uiT:AddSlider({
 			Name = "Ẩn nền menu (%)", Flag = "__trans", Min = 0, Max = 100, Default = 0,
 			Callback = function(v) alpha = v / 100; applyAlpha() end,
 		})
-		uiT:AddButton({
-			Name = "Đặt lại kích thước menu",
+		uiT:AddButtonRow({ Buttons = { {
+			Name = "Đặt lại cỡ menu",
 			Callback = function()
 				curW, curH = math.clamp(defW, minW, maxW), math.clamp(defH, minH, maxH)
 				data.__w, data.__h = nil, nil
 				tw(main, MED, { Size = UDim2.fromOffset(curW, curH), Position = UDim2.fromScale(0.5, 0.5) })
 				queueSave()
 			end,
-		})
-		uiT:AddLabel("Kéo góc ◢ phải dưới để đổi cỡ menu")
+		} } })
 
-		--// CẤU HÌNH (Save / Load)
-		cfgT:AddSection("Lưu cấu hình mới")
-		if not (hasFS and canList) then cfgT:AddLabel("Executor không hỗ trợ lưu/liệt kê file") end
-		local nameBox = cfgT:AddTextbox({ Name = "Tên cấu hình", Placeholder = "vd: Farm1" })
-		local profDD, stLbl
-		local function setStatus(n) stLbl:Set("Đang chọn: " .. tostring(n or "chưa chọn")) end
-		cfgT:AddButtonRow({ Buttons = {
-			{
-				Name = "💾  Lưu mới", Style = "Accent",
-				Callback = function()
-					local n = Window:SaveProfile(nameBox:Get())
-					if n then
-						profDD:Refresh(Window:GetProfiles(), n)
-						setStatus(n)
-						nameBox:Set("")
-						Window:Notify({ Text = "Đã lưu: " .. n })
-					else
-						Window:Notify({ Text = "Tên không hợp lệ hoặc không ghi được file." })
-					end
-				end,
-			},
-		} })
-
-		cfgT:AddSection("Cấu hình đã lưu")
-		stLbl = cfgT:AddLabel("")
-		profDD = cfgT:AddDropdown({
-			Name = "Chọn cấu hình", Options = Window:GetProfiles(), Default = meta.selected, NoSave = true,
-			Callback = function(n)
-				meta.selected = n
-				writeMeta()
-				setStatus(n)
+		--// KHÁC (trái)
+		miscT:AddKeybind({
+			Name = "Phím ẩn/bật menu", Default = toggleKey,
+			Callback = function(k)
+				toggleKey = k
+				meta.toggleKey = k.Name
+				local saved = writeMeta()
+				Window:Notify({ Text = "Phím ẩn/bật menu: " .. k.Name .. (saved and "" or " (không ghi được file)") })
 			end,
 		})
-		setStatus(profDD:Get())
+		miscT:AddButtonRow({ Buttons = {
+			{ Name = "Đặt lại icon", Callback = function()
+				meta.icoX, meta.icoY = nil, nil
+				writeMeta()
+				icoBtn.Position = UDim2.new(0, 52, 0.5, 0)
+			end },
+			{ Name = "Hủy UI", Style = "Danger", Callback = function() Window:Destroy() end },
+		} })
+
+		--// MÀU GIAO DIỆN (phải): 1 bảng màu cho cả 5 phần
+		local ROLES = {
+			{ "BG", "Nền menu" }, { "Panel", "Thanh bên & thanh trên" }, { "Item", "Khung chức năng" },
+			{ "Btn", "Nút & thẻ mục con" }, { "Text", "Màu chữ" },
+		}
+		local roleNames, roleKey = {}, {}
+		for _, ru in ipairs(ROLES) do table.insert(roleNames, ru[2]); roleKey[ru[2]] = ru[1] end
+		local curRole = ROLES[1][1]
+		local rolePick
+		themeT:AddDropdown({
+			Name = "Chọn phần", Options = roleNames, Default = roleNames[1], NoSave = true,
+			Callback = function(n)
+				curRole = roleKey[n] or curRole
+				if rolePick then rolePick:Set(T[curRole], true) end
+			end,
+		})
+		rolePick = themeT:AddColorPicker({
+			Name = "Màu của phần đã chọn", Default = T[curRole],
+			Callback = function(c) custom[curRole] = q(c); repaint() end,
+		})
+		for _, ru in ipairs(ROLES) do
+			local r = ru[1]
+			reg["__c_" .. r] = {
+				Get = function() return custom[r] and toHex(custom[r]) or nil end,
+				Set = function(_, v)
+					custom[r] = fromHex(v)
+					repaint()
+					if r == curRole and rolePick then rolePick:Set(T[r], true) end
+				end,
+			}
+		end
+		themeT:AddButton({ Name = "Đặt lại màu giao diện", Callback = function()
+			for _, ru in ipairs(ROLES) do custom[ru[1]] = nil; data["__c_" .. ru[1]] = nil end
+			repaint()
+			rolePick:Set(T[curRole], true)
+		end })
+
+		--// CẤU HÌNH (phải): chọn → Tải / Lưu đè / Xoá, rồi lưu mới + tự tải
+		if not (hasFS and canList) then cfgT:AddLabel("Executor không hỗ trợ lưu/liệt kê file") end
+		local profDD
+		profDD = cfgT:AddDropdown({
+			Name = "Cấu hình đã lưu", Options = Window:GetProfiles(), Default = meta.selected, NoSave = true,
+			Callback = function(n) meta.selected = n; writeMeta() end,
+		})
 		local armedName, armedAt = nil, 0
 		cfgT:AddButtonRow({ Buttons = {
-			{
-				Name = "📂  Tải", Style = "Accent",
-				Callback = function()
-					local n = profDD:Get()
-					if not n then Window:Notify({ Text = "Chưa chọn cấu hình nào." }); return end
-					if Window:LoadProfile(n) then
-						Window:Notify({ Text = "Đã tải: " .. n })
-					else
-						Window:Notify({ Text = "Không đọc được file: " .. n })
-					end
-				end,
-			},
-			{
-				Name = "✏️  Lưu đè",
-				Callback = function()
-					local n = profDD:Get()
-					if not n then Window:Notify({ Text = "Chưa chọn cấu hình nào." }); return end
-					if Window:SaveProfile(n) then
-						Window:Notify({ Text = "Đã lưu đè: " .. n })
-					else
-						Window:Notify({ Text = "Không ghi được file." })
-					end
-				end,
-			},
-			{
-				Name = "🗑  Xoá", Style = "Danger",
-				Callback = function(btn)
-					local n = profDD:Get()
-					if not n then Window:Notify({ Text = "Chưa chọn cấu hình nào." }); return end
-					if armedName ~= n or os.clock() - armedAt > 3 then
-						armedName, armedAt = n, os.clock()
-						btn.Text = "Chắc chắn?"
-						task.delay(3, function()
-							if btn.Parent then btn.Text = "🗑  Xoá" end
-						end)
-						return
-					end
-					armedName = nil
-					btn.Text = "🗑  Xoá"
-					if Window:DeleteProfile(n) then
-						profDD:Refresh(Window:GetProfiles())
-						setStatus(profDD:Get())
-						Window:Notify({ Text = "Đã xoá: " .. n })
-					else
-						Window:Notify({ Text = "Không xoá được (executor thiếu delfile?)" })
-					end
-				end,
-			},
+			{ Name = "Tải", Style = "Accent", Callback = function()
+				local n = profDD:Get()
+				if not n then Window:Notify({ Text = "Chưa chọn cấu hình nào." }); return end
+				if Window:LoadProfile(n) then Window:Notify({ Text = "Đã tải: " .. n })
+				else Window:Notify({ Text = "Không đọc được file: " .. n }) end
+			end },
+			{ Name = "Lưu đè", Callback = function()
+				local n = profDD:Get()
+				if not n then Window:Notify({ Text = "Chưa chọn cấu hình nào." }); return end
+				if Window:SaveProfile(n) then Window:Notify({ Text = "Đã lưu đè: " .. n })
+				else Window:Notify({ Text = "Không ghi được file." }) end
+			end },
+			{ Name = "Xoá", Style = "Danger", Callback = function(btn)
+				local n = profDD:Get()
+				if not n then Window:Notify({ Text = "Chưa chọn cấu hình nào." }); return end
+				if armedName ~= n or os.clock() - armedAt > 3 then
+					armedName, armedAt = n, os.clock()
+					btn.Text = "Chắc?"
+					task.delay(3, function() if btn.Parent then btn.Text = "Xoá" end end)
+					return
+				end
+				armedName = nil
+				btn.Text = "Xoá"
+				if Window:DeleteProfile(n) then
+					profDD:Refresh(Window:GetProfiles())
+					Window:Notify({ Text = "Đã xoá: " .. n })
+				else
+					Window:Notify({ Text = "Không xoá được (executor thiếu delfile?)" })
+				end
+			end },
 		} })
-		cfgT:AddButton({
-			Name = "Làm mới danh sách",
-			Callback = function() profDD:Refresh(Window:GetProfiles()); setStatus(profDD:Get()) end,
-		})
-
-		cfgT:AddSection("Tự động")
+		local nameBox = cfgT:AddTextbox({ Name = "Tên cấu hình mới", Placeholder = "vd: Farm1" })
+		cfgT:AddButtonRow({ Buttons = { {
+			Name = "Lưu thành cấu hình mới", Style = "Accent",
+			Callback = function()
+				local n = Window:SaveProfile(nameBox:Get())
+				if n then
+					profDD:Refresh(Window:GetProfiles(), n)
+					meta.selected = n
+					writeMeta()
+					nameBox:Set("")
+					Window:Notify({ Text = "Đã lưu: " .. n })
+				else
+					Window:Notify({ Text = "Tên không hợp lệ hoặc không ghi được file." })
+				end
+			end,
+		} } })
 		cfgT:AddToggle({
-			Name = "Auto Load cấu hình đã chọn khi chạy", NoSave = true, Default = meta.autoload == true,
+			Name = "Tự tải cấu hình đã chọn khi chạy", NoSave = true, Default = meta.autoload == true,
 			Callback = function(v)
 				meta.autoload = (v == true)
 				if not writeMeta() then
@@ -1684,26 +1654,6 @@ function NeoHub:CreateWindow(cfg)
 				end
 			end,
 		})
-		cfgT:AddLabel("Không tự lưu: chỉ lưu khi bạn bấm Lưu mới / Lưu đè")
-
-		--// KHÁC
-		miscT:AddSection("Phím tắt")
-		miscT:AddKeybind({
-			Name = "Phím ẩn/bật menu", Default = toggleKey,
-			Callback = function(k)
-				toggleKey = k
-				meta.toggleKey = k.Name
-				local saved = writeMeta()
-				Window:Notify({ Text = "Phím ẩn/bật menu: " .. k.Name .. (saved and "" or " (không ghi được file)") })
-			end,
-		})
-		miscT:AddSection("Menu")
-		miscT:AddButton({ Name = "Đặt lại vị trí icon", Callback = function()
-			meta.icoX, meta.icoY = nil, nil
-			writeMeta()
-			icoBtn.Position = UDim2.new(0, 52, 0.5, 0)
-		end })
-		miscT:AddButton({ Name = "Hủy UI", Callback = function() Window:Destroy() end })
 		return tab
 	end
 
