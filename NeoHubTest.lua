@@ -478,8 +478,9 @@ function NeoHub:CreateWindow(cfg)
 	local capturing = false -- đang bắt phím mới thì không bật/tắt menu
 
 	--// DẤU ? (thông tin chức năng): đặt Info = "..." trong AddToggle/AddSlider/AddButton...
-	local helpPop, helpOwner, qHover = nil, nil, false
+	local helpPop, helpOwner, qHover, helpConn = nil, nil, false, nil
 	local function closeHelp()
+		if helpConn then helpConn:Disconnect(); helpConn = nil end
 		if helpPop then helpPop:Destroy() end
 		helpPop, helpOwner = nil, nil
 	end
@@ -503,6 +504,10 @@ function NeoHub:CreateWindow(cfg)
 		place()
 		lbl:GetPropertyChangedSignal("TextBounds"):Connect(place)
 		helpPop, helpOwner = pop, btn
+		-- cuộn trang / kéo menu làm dấu ? di chuyển => đóng popup, tránh che chữ của mục khác
+		helpConn = btn:GetPropertyChangedSignal("AbsolutePosition"):Connect(function()
+			if helpOwner == btn then closeHelp() end
+		end)
 	end
 	bind(UIS.InputBegan, function(i)
 		if helpPop and isPress(i) and not qHover then closeHelp() end
