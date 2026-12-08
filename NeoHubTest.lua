@@ -1314,10 +1314,18 @@ function NeoHub:CreateWindow(cfg)
 				top = 28
 				tint(make("TextLabel", { Text = o.Title, Font = Enum.Font.GothamBold, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(12, 8), Size = UDim2.new(1, -24, 0, 16), Parent = f }), "TextColor3")
 			end
-			local body = make("TextLabel", { Text = o.Text or "", TextColor3 = T.Sub, TextSize = 12, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, Position = UDim2.fromOffset(12, top), Size = UDim2.new(1, -24, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, LineHeight = 1.15, Parent = f })
-			local function fit() f.Size = UDim2.new(1, 0, 0, top + math.max(body.AbsoluteSize.Y, body.TextBounds.Y, 14) + 10) end
+			local body = make("TextLabel", { Text = o.Text or "", TextColor3 = T.Sub, TextSize = 12, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, Position = UDim2.fromOffset(12, top), Size = UDim2.new(1, -24, 0, 14), Parent = f })
+			local function fit()
+				local w = math.max(f.AbsoluteSize.X - 24, 120)
+				local h = body.TextBounds.Y
+				local ok, sz = pcall(function() return game:GetService("TextService"):GetTextSize(body.Text, body.TextSize, body.Font, Vector2.new(w, 10000)) end)
+				if ok then h = math.max(h, sz.Y) end
+				h = math.max(h, 14)
+				body.Size = UDim2.new(1, -24, 0, h)
+				f.Size = UDim2.new(1, 0, 0, top + h + 10)
+			end
 			bind(body:GetPropertyChangedSignal("TextBounds"), fit)
-			bind(body:GetPropertyChangedSignal("AbsoluteSize"), fit)
+			bind(f:GetPropertyChangedSignal("AbsoluteSize"), fit)
 			fit()
 			return { Frame = f, Body = body, Set = function(_, txt) body.Text = tostring(txt); task.defer(fit) end }
 		end
