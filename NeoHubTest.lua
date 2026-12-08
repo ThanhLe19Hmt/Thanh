@@ -1516,15 +1516,15 @@ function NeoHub:CreateWindow(cfg)
 	--// TAB CÀI ĐẶT SẴN (màu, độ trong suốt, kích thước, cấu hình theo tên)
 	local function buildSettings(tab)
 		local L, R = tab:CreateColumns({ Ratio = 0.5 })
-		local uiT = L:CreateGroup("Giao diện")
-		local miscT = L:CreateGroup("Khác")
-		local themeT = R:CreateGroup("Màu giao diện")
-		local cfgT = R:CreateGroup("Cấu hình")
+		local uiT = L:CreateGroup("Interface")
+		local miscT = L:CreateGroup("Misc")
+		local themeT = R:CreateGroup("Theme Colors")
+		local cfgT = R:CreateGroup("Config")
 		local pk
 
 		--// GIAO DIỆN (trái)
 		uiT:AddToggle({
-			Name = "Tự đổi màu (mỗi 1 giây)", Flag = "__auto", Default = false,
+			Name = "Auto Change Color (1s)", Flag = "__auto", Default = false,
 			Callback = function(v)
 				autoColor = v
 				if not v then
@@ -1534,7 +1534,7 @@ function NeoHub:CreateWindow(cfg)
 			end,
 		})
 		uiT:AddPalette({
-			Name = "Màu nhanh",
+			Name = "Quick Colors",
 			Colors = {
 				Color3.fromRGB(0, 140, 255), Color3.fromRGB(0, 220, 255), Color3.fromRGB(150, 80, 255),
 				Color3.fromRGB(255, 70, 160), Color3.fromRGB(255, 60, 70), Color3.fromRGB(255, 150, 30), Color3.fromRGB(40, 230, 120),
@@ -1544,14 +1544,14 @@ function NeoHub:CreateWindow(cfg)
 				setColor(c)
 			end,
 		})
-		pk = uiT:AddColorPicker({ Name = "Màu chủ đạo (kéo để chọn)", Default = manual, Callback = function(c) setColor(c) end })
+		pk = uiT:AddColorPicker({ Name = "Accent Color", Default = manual, Callback = function(c) setColor(c) end })
 		syncPicker = function(c) pk:Set(c, true) end
 		uiT:AddSlider({
-			Name = "Ẩn nền menu (%)", Flag = "__trans", Min = 0, Max = 100, Default = 0,
+			Name = "Menu Transparency (%)", Flag = "__trans", Min = 0, Max = 100, Default = 0,
 			Callback = function(v) alpha = v / 100; applyAlpha() end,
 		})
 		uiT:AddButtonRow({ Buttons = { {
-			Name = "Đặt lại cỡ menu",
+			Name = "Reset Menu Size",
 			Callback = function()
 				curW, curH = math.clamp(defW, minW, maxW), math.clamp(defH, minH, maxH)
 				data.__w, data.__h = nil, nil
@@ -1562,41 +1562,41 @@ function NeoHub:CreateWindow(cfg)
 
 		--// KHÁC (trái)
 		miscT:AddKeybind({
-			Name = "Phím ẩn/bật", Default = toggleKey,
+			Name = "Toggle Key", Default = toggleKey,
 			Callback = function(k)
 				toggleKey = k
 				meta.toggleKey = k.Name
 				local saved = writeMeta()
-				Window:Notify({ Text = "Phím ẩn/bật menu: " .. k.Name .. (saved and "" or " (không ghi được file)") })
+				Window:Notify({ Text = "Menu toggle key: " .. k.Name .. (saved and "" or " (could not write file)") })
 			end,
 		})
 		miscT:AddButtonRow({ Buttons = {
-			{ Name = "Đặt lại icon", Callback = function()
+			{ Name = "Reset Icon", Callback = function()
 				meta.icoX, meta.icoY = nil, nil
 				writeMeta()
 				icoBtn.Position = UDim2.new(0, 52, 0.5, 0)
 			end },
-			{ Name = "Hủy UI", Style = "Danger", Callback = function() Window:Destroy() end },
+			{ Name = "Destroy UI", Style = "Danger", Callback = function() Window:Destroy() end },
 		} })
 
 		--// MÀU GIAO DIỆN (phải): 1 bảng màu cho cả 5 phần
 		local ROLES = {
-			{ "BG", "Nền menu" }, { "Panel", "Thanh bên & thanh trên" }, { "Item", "Khung chức năng" },
-			{ "Btn", "Nút & thẻ mục con" }, { "Text", "Màu chữ" },
+			{ "BG", "Background" }, { "Panel", "Sidebar & Topbar" }, { "Item", "Item Frame" },
+			{ "Btn", "Buttons & Tabs" }, { "Text", "Text" },
 		}
 		local roleNames, roleKey = {}, {}
 		for _, ru in ipairs(ROLES) do table.insert(roleNames, ru[2]); roleKey[ru[2]] = ru[1] end
 		local curRole = ROLES[1][1]
 		local rolePick
 		themeT:AddDropdown({
-			Name = "Chọn phần", Options = roleNames, Default = roleNames[1], NoSave = true,
+			Name = "Select Part", Options = roleNames, Default = roleNames[1], NoSave = true,
 			Callback = function(n)
 				curRole = roleKey[n] or curRole
 				if rolePick then rolePick:Set(T[curRole], true) end
 			end,
 		})
 		rolePick = themeT:AddColorPicker({
-			Name = "Màu phần đã chọn", Default = T[curRole],
+			Name = "Part Color", Default = T[curRole],
 			Callback = function(c) custom[curRole] = q(c); repaint() end,
 		})
 		for _, ru in ipairs(ROLES) do
@@ -1610,55 +1610,55 @@ function NeoHub:CreateWindow(cfg)
 				end,
 			}
 		end
-		themeT:AddButton({ Name = "Đặt lại màu giao diện", Callback = function()
+		themeT:AddButton({ Name = "Reset Theme Colors", Callback = function()
 			for _, ru in ipairs(ROLES) do custom[ru[1]] = nil; data["__c_" .. ru[1]] = nil end
 			repaint()
 			rolePick:Set(T[curRole], true)
 		end })
 
 		--// CẤU HÌNH (phải): chọn → Tải / Lưu đè / Xoá, rồi lưu mới + tự tải
-		if not (hasFS and canList) then cfgT:AddLabel("Executor không hỗ trợ lưu/liệt kê file") end
+		if not (hasFS and canList) then cfgT:AddLabel("Executor does not support saving/listing files") end
 		local profDD
 		profDD = cfgT:AddDropdown({
-			Name = "Cấu hình đã lưu", Options = Window:GetProfiles(), Default = meta.selected, NoSave = true,
+			Name = "Saved Configs", Options = Window:GetProfiles(), Default = meta.selected, NoSave = true,
 			Callback = function(n) meta.selected = n; writeMeta() end,
 		})
 		local armedName, armedAt = nil, 0
 		cfgT:AddButtonRow({ Buttons = {
-			{ Name = "Tải", Style = "Accent", Callback = function()
+			{ Name = "Load", Style = "Accent", Callback = function()
 				local n = profDD:Get()
-				if not n then Window:Notify({ Text = "Chưa chọn cấu hình nào." }); return end
-				if Window:LoadProfile(n) then Window:Notify({ Text = "Đã tải: " .. n })
-				else Window:Notify({ Text = "Không đọc được file: " .. n }) end
+				if not n then Window:Notify({ Text = "No config selected." }); return end
+				if Window:LoadProfile(n) then Window:Notify({ Text = "Loaded: " .. n })
+				else Window:Notify({ Text = "Could not read file: " .. n }) end
 			end },
-			{ Name = "Lưu đè", Callback = function()
+			{ Name = "Overwrite", Callback = function()
 				local n = profDD:Get()
-				if not n then Window:Notify({ Text = "Chưa chọn cấu hình nào." }); return end
-				if Window:SaveProfile(n) then Window:Notify({ Text = "Đã lưu đè: " .. n })
-				else Window:Notify({ Text = "Không ghi được file." }) end
+				if not n then Window:Notify({ Text = "No config selected." }); return end
+				if Window:SaveProfile(n) then Window:Notify({ Text = "Overwritten: " .. n })
+				else Window:Notify({ Text = "Could not write file." }) end
 			end },
-			{ Name = "Xoá", Style = "Danger", Callback = function(btn)
+			{ Name = "Delete", Style = "Danger", Callback = function(btn)
 				local n = profDD:Get()
-				if not n then Window:Notify({ Text = "Chưa chọn cấu hình nào." }); return end
+				if not n then Window:Notify({ Text = "No config selected." }); return end
 				if armedName ~= n or os.clock() - armedAt > 3 then
 					armedName, armedAt = n, os.clock()
-					btn.Text = "Chắc?"
-					task.delay(3, function() if btn.Parent then btn.Text = "Xoá" end end)
+					btn.Text = "Sure?"
+					task.delay(3, function() if btn.Parent then btn.Text = "Delete" end end)
 					return
 				end
 				armedName = nil
-				btn.Text = "Xoá"
+				btn.Text = "Delete"
 				if Window:DeleteProfile(n) then
 					profDD:Refresh(Window:GetProfiles())
-					Window:Notify({ Text = "Đã xoá: " .. n })
+					Window:Notify({ Text = "Deleted: " .. n })
 				else
-					Window:Notify({ Text = "Không xoá được (executor thiếu delfile?)" })
+					Window:Notify({ Text = "Could not delete (executor missing delfile?)" })
 				end
 			end },
 		} })
-		local nameBox = cfgT:AddTextbox({ Name = "Tên mới", Placeholder = "vd: Farm1" })
+		local nameBox = cfgT:AddTextbox({ Name = "New Name", Placeholder = "e.g. Farm1" })
 		cfgT:AddButtonRow({ Buttons = { {
-			Name = "Lưu thành cấu hình mới", Style = "Accent",
+			Name = "Save as New Config", Style = "Accent",
 			Callback = function()
 				local n = Window:SaveProfile(nameBox:Get())
 				if n then
@@ -1666,22 +1666,22 @@ function NeoHub:CreateWindow(cfg)
 					meta.selected = n
 					writeMeta()
 					nameBox:Set("")
-					Window:Notify({ Text = "Đã lưu: " .. n })
+					Window:Notify({ Text = "Saved: " .. n })
 				else
-					Window:Notify({ Text = "Tên không hợp lệ hoặc không ghi được file." })
+					Window:Notify({ Text = "Invalid name or could not write file." })
 				end
 			end,
 		} } })
 		cfgT:AddToggle({
-			Name = "Tự tải khi chạy", NoSave = true, Default = meta.autoload == true,
+			Name = "Autoload on Start", NoSave = true, Default = meta.autoload == true,
 			Callback = function(v)
 				meta.autoload = (v == true)
 				if not writeMeta() then
-					Window:Notify({ Text = "Không ghi được file, Auto Load có thể không được lưu." })
+					Window:Notify({ Text = "Could not write file, Autoload may not be saved." })
 				elseif v and not meta.selected then
-					Window:Notify({ Text = "Auto Load BẬT - hãy chọn 1 cấu hình để tự tải lần sau." })
+					Window:Notify({ Text = "Autoload ON - select a config to load next time." })
 				else
-					Window:Notify({ Text = "Auto Load: " .. (v and "BẬT" or "TẮT") })
+					Window:Notify({ Text = "Autoload: " .. (v and "ON" or "OFF") })
 				end
 			end,
 		})
