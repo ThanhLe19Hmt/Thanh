@@ -29,64 +29,30 @@ local function SafeCopyToClipboard(text)
 end
 
 
-local Themes = {
-    Red  = {Accent = Color3.fromRGB(235, 50, 75),  Secondary = Color3.fromRGB(110, 12, 28)},
-    Blue = {Accent = Color3.fromRGB(60, 130, 255), Secondary = Color3.fromRGB(10, 30, 90)},
-}
-local AccentColor = Themes.Red.Accent
-local SecondaryColor = Themes.Red.Secondary
-local BackgroundColor = Color3.fromRGB(10, 10, 14)
-local CardColor = Color3.fromRGB(22, 22, 30)
-local HoverColor = Color3.fromRGB(38, 38, 52)
-local TextColor = Color3.fromRGB(240, 240, 245)
-local SubTextColor = Color3.fromRGB(150, 152, 165)
-
-local ThemeRefs = {}
-local ThemeProps = {"BackgroundColor3", "TextColor3", "ImageColor3", "ScrollBarImageColor3", "Color"}
-local function RegisterTheme(inst, prop)
-    table.insert(ThemeRefs, {inst, prop})
-end
-
-local GlassClasses = {Frame = true, TextButton = true, TextBox = true, ScrollingFrame = true}
-
 local function Create(className, properties)
-    properties = properties or {}
     local instance = Instance.new(className)
-
+    
     if className == "TextBox" then
         instance.Text = ""
     end
 
-    for k, v in pairs(properties) do
+    for k, v in pairs(properties or {}) do
         instance[k] = v
     end
-
-    if className == "TextLabel" or className == "TextButton" then
-        if not properties.TextWrapped and not properties.RichText and properties.TextTruncate == nil then
-            instance.TextTruncate = Enum.TextTruncate.AtEnd
+    
+    if (className == "TextLabel" or className == "TextButton" or className == "TextBox") then
+        if properties.TextSize and properties.RichText ~= true then
+            instance.TextScaled = true
+            local constraint = Instance.new("UITextSizeConstraint")
+            constraint.MaxTextSize = properties.TextSize
+            constraint.MinTextSize = 6
+            constraint.Parent = instance
         end
     end
-
-    for _, prop in ipairs(ThemeProps) do
-        if properties[prop] == AccentColor then RegisterTheme(instance, prop) end
-    end
-    -- toggle levers switch between gray and accent: always themed
-    if className == "TextButton" and properties.Size == UDim2.new(0, 36, 0, 18) and properties.BackgroundColor3 ~= AccentColor then
-        RegisterTheme(instance, "BackgroundColor3")
-    end
-
-    -- Fluent-style glass: cards / inputs get default translucency
-    if GlassClasses[className] and properties.BackgroundTransparency == nil and properties.BackgroundColor3 ~= nil then
-        local c = properties.BackgroundColor3
-        if c == CardColor then
-            instance.BackgroundTransparency = 0.4
-        elseif c == BackgroundColor then
-            instance.BackgroundTransparency = 0.45
-        end
-    end
-
+    
     return instance
 end
+
 
 local function IsAutoloadFile(filepath)
     if type(filepath) ~= "string" then return false end
@@ -107,40 +73,30 @@ local function BuildSearchIndex(card)
 end
 
 
-local tweenInfos = {}
 local function Tween(instance, properties, duration)
     duration = duration or 0.25
-    local info = tweenInfos[duration]
-    if not info then
-        info = TweenInfo.new(duration, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
-        tweenInfos[duration] = info
-    end
-    local tween = TweenService:Create(instance, info, properties)
+    local tweenInfo = TweenInfo.new(duration, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
+    local tween = TweenService:Create(instance, tweenInfo, properties)
     tween:Play()
     return tween
 end
 
 local function AddBounce(button, scaleFactor)
     scaleFactor = scaleFactor or 0.96
-    local scaleObj
-    local function press(on)
-        if not scaleObj then
-            if not on then return end
-            scaleObj = button:FindFirstChild("UIScale") or Create("UIScale", {Parent = button, Scale = 1})
-        end
-        Tween(scaleObj, {Scale = on and scaleFactor or 1}, 0.12)
-    end
+    local scaleObj = button:FindFirstChild("UIScale") or Create("UIScale", {Parent = button, Scale = 1})
     button.InputBegan:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-            press(true)
+            Tween(scaleObj, {Scale = scaleFactor}, 0.15)
         end
     end)
     button.InputEnded:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-            press(false)
+            Tween(scaleObj, {Scale = 1}, 0.15)
         end
     end)
-    button.MouseLeave:Connect(function() press(false) end)
+    button.MouseLeave:Connect(function()
+        Tween(scaleObj, {Scale = 1}, 0.15)
+    end)
 end
 
 local function MakeDraggable(topbar, object)
@@ -171,11 +127,17 @@ local function MakeDraggable(topbar, object)
     UserInputService.InputChanged:Connect(function(input)
         if input == dragInput and dragging then
             local delta = input.Position - dragStart
-            object.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+            Tween(object, {Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)}, 0.08)
         end
     end)
 end
 
+local AccentColor = Color3.fromRGB(40, 40, 40)
+local BackgroundColor = Color3.fromRGB(18, 18, 20)
+local CardColor = Color3.fromRGB(24, 24, 27)
+local HoverColor = Color3.fromRGB(35, 35, 40)
+local TextColor = Color3.fromRGB(240, 240, 240)
+local SubTextColor = Color3.fromRGB(150, 150, 150)
 
 local GlobalNotifContainer
 
@@ -187,12 +149,12 @@ function Library:Notify(options)
 
     local Notif = Create("Frame", {Parent = GlobalNotifContainer, BackgroundColor3 = Color3.fromRGB(20, 20, 22), Size = UDim2.new(1, 0, 0, 65), BackgroundTransparency = 1, ZIndex = 201, ClipsDescendants = true})
     Create("UICorner", {Parent = Notif, CornerRadius = UDim.new(0, 8)})
-    local Stroke = Create("UIStroke", {Parent = Notif, Color = AccentColor, Thickness = 1.5, Transparency = 1})
+    local Stroke = Create("UIStroke", {Parent = Notif, Color = Color3.fromRGB(40, 40, 40), Thickness = 1.5, Transparency = 1})
 
     local TitleText = Create("TextLabel", {Parent = Notif, Text = title, Font = Enum.Font.GothamBold, TextSize = 13, TextColor3 = TextColor, BackgroundTransparency = 1, Position = UDim2.new(0, 15, 0, 15), Size = UDim2.new(1, -30, 0, 15), TextXAlignment = Enum.TextXAlignment.Left, TextTransparency = 1, ZIndex = 202})
     local DescText = Create("TextLabel", {Parent = Notif, Text = desc, Font = Enum.Font.Gotham, TextSize = 12, TextColor3 = SubTextColor, BackgroundTransparency = 1, Position = UDim2.new(0, 15, 0, 32), Size = UDim2.new(1, -30, 0, 15), TextXAlignment = Enum.TextXAlignment.Left, TextTransparency = 1, ZIndex = 202})
 
-    Tween(Notif, {BackgroundTransparency = 0.1}, 0.3)
+    Tween(Notif, {BackgroundTransparency = 0}, 0.3)
     Tween(Stroke, {Transparency = 0}, 0.3)
     Tween(TitleText, {TextTransparency = 0}, 0.3)
     Tween(DescText, {TextTransparency = 0}, 0.3)
@@ -370,109 +332,17 @@ function SaveManager:BuildConfigTab(tab, folderName)
     if self.Window then
         UISection:Toggle({
             Title = "Transparency",
-            Desc = "More see-through glass window background.",
+            Desc = "Overrides main window background for a sleek 0.2 transparency visual.",
             Value = false,
             Callback = function(state)
-                self.Window:SetTransparency(state and 0.4 or 0.15)
+                self.Window:SetTransparency(state and 0.2 or 0)
             end
-        })
-        local ThemeSection = Page:CreateSection("Menu Theme")
-        ThemeSection:ColorPicker({
-            Title = "Accent Color",
-            Value = AccentColor,
-            Callback = function(c) Library:SetTheme(c, nil) end
-        })
-        ThemeSection:ColorPicker({
-            Title = "Secondary Color",
-            Value = SecondaryColor,
-            Callback = function(c) Library:SetTheme(nil, c) end
-        })
-        ThemeSection:Button({
-            Title = "Random Color",
-            Callback = function() Library:SetThemeUI(Library:RandomTheme()) end
-        })
-        local autoToken = 0
-        local window = self.Window
-        ThemeSection:Toggle({
-            Title = "Auto Change Color (1s)",
-            Value = false,
-            Callback = function(on)
-                autoToken = autoToken + 1
-                local token = autoToken
-                if not on then return end
-                task.spawn(function()
-                    local curA, curB = AccentColor, SecondaryColor
-                    while autoToken == token and window.MainFrame.Parent do
-                        local a, b = Library:RandomTheme()
-                        for i = 1, 8 do
-                            if autoToken ~= token then return end
-                            Library:SetThemeUI(curA:Lerp(a, i / 8), curB:Lerp(b, i / 8))
-                            task.wait(0.1)
-                        end
-                        curA, curB = a, b
-                        task.wait(0.2)
-                    end
-                end)
-            end
-        })
-        ThemeSection:Button({
-            Title = "Reset Theme",
-            Callback = function() Library:ResetTheme() end
         })
     end
     local SaveSection = Page:CreateSection("Save Manager")
     SaveSection:AddConfigManager(self.Folder)
 
     return Page, UISection, SaveSection
-end
-
--- ===== Theme (live recolor + persistent) =====
-local function ThemeFile()
-    return Library.SaveManager.BaseFolder .. "/theme.json"
-end
-
-local function LoadSavedTheme()
-    local ok, raw = pcall(function() return _readfile(ThemeFile()) end)
-    if not ok or type(raw) ~= "string" or raw == "" then return end
-    local okD, data = pcall(function() return HttpService:JSONDecode(raw) end)
-    if not okD or type(data) ~= "table" then return end
-    local okA, a = pcall(Color3.fromHex, tostring(data.Accent))
-    local okS, sec = pcall(Color3.fromHex, tostring(data.Secondary))
-    if okA then AccentColor = a end
-    if okS then SecondaryColor = sec end
-end
-
-function Library:SetTheme(accent, secondary)
-    if Library._ApplyTheme then Library._ApplyTheme(accent, secondary) end
-end
-
-function Library:ResetTheme()
-    local els = Library.SaveManager.Window and Library.SaveManager.Window.ConfigElements
-    local a, b = Themes.Red.Accent, Themes.Red.Secondary
-    if els and els["Accent Color"] and els["Secondary Color"] then
-        els["Accent Color"].Set(a:ToHex())
-        els["Secondary Color"].Set(b:ToHex())
-    else
-        Library:SetTheme(a, b)
-    end
-end
-
-function Library:SetThemeUI(a, b)
-    local els = Library.SaveManager.Window and Library.SaveManager.Window.ConfigElements
-    if els and els["Accent Color"] and els["Secondary Color"] then
-        els["Accent Color"].Set(a:ToHex())
-        els["Secondary Color"].Set(b:ToHex())
-    else
-        Library:SetTheme(a, b)
-    end
-end
-
-function Library:RandomTheme()
-    local h = math.random()
-    local dir = (math.random() > 0.5) and 1 or -1
-    local a = Color3.fromHSV(h, 0.7 + math.random() * 0.3, 0.9 + math.random() * 0.1)
-    local b = Color3.fromHSV((h + 0.08 * dir) % 1, 0.9, 0.3)
-    return a, b
 end
 
 function Library:CreateWindow(options)
@@ -491,10 +361,6 @@ function Library:CreateWindow(options)
     if type(options) == "table" then
         hubName = options.Title or hubName
         subText = options.Subtitle or subText
-
-        local theme = Themes[options.Theme or "Red"] or Themes.Red
-        AccentColor = theme.Accent
-        SecondaryColor = theme.Secondary
 
         if options.AccentColor ~= nil then
             if typeof(options.AccentColor) == "Color3" then
@@ -533,15 +399,6 @@ function Library:CreateWindow(options)
         hubName = options
     end
 
-    do
-        local oldA = AccentColor
-        pcall(function()
-            if not _isfolder(Library.SaveManager.BaseFolder) then _makefolder(Library.SaveManager.BaseFolder) end
-        end)
-        LoadSavedTheme()
-        if subColor == oldA then subColor = AccentColor end
-    end
-
     local uniqueID = HttpService:GenerateGUID(false)
     local ScreenGui = Create("ScreenGui", {
         Name = "MarvenRiz_UI_" .. uniqueID,
@@ -574,7 +431,7 @@ function Library:CreateWindow(options)
         
         local Shine = Create("Frame", {Parent = Notif, BackgroundColor3 = Color3.fromRGB(255, 255, 255), BackgroundTransparency = 0.8, BorderSizePixel = 0, Size = UDim2.new(0, 20, 2, 0), Position = UDim2.new(-0.2, 0, -0.5, 0), Rotation = 25, ZIndex = 203})
 
-        Tween(Notif, {BackgroundTransparency = 0.1}, 0.3)
+        Tween(Notif, {BackgroundTransparency = 0}, 0.3)
         Tween(Stroke, {Transparency = 0}, 0.3)
         Tween(LockIcon, {ImageTransparency = 0}, 0.3)
         Tween(TitleText, {TextTransparency = 0}, 0.3)
@@ -659,88 +516,65 @@ function Library:CreateWindow(options)
         Btn.MouseButton1Click:Connect(function() OpenInfoWindow(data) end)
     end
 
-    local MAIN_BG_TRANSPARENCY = 0.15
-    local SLIDE = 14
-
-    -- CanvasGroup: whole window renders as one texture -> fade is a single cheap op
-    local Root = Create("Frame", {Parent = ScreenGui, BackgroundTransparency = 1, Size = windowSize, Position = UDim2.new(0.5, 0, 0.5, SLIDE), AnchorPoint = Vector2.new(0.5, 0.5)})
-    local MainFrame = Create("CanvasGroup", {Parent = Root, BackgroundColor3 = BackgroundColor, BackgroundTransparency = MAIN_BG_TRANSPARENCY, GroupTransparency = 1, Size = UDim2.new(1, 0, 1, 0), Position = UDim2.new(0, 0, 0, 0), ClipsDescendants = true, Active = true})
-    Create("UICorner", {Parent = MainFrame, CornerRadius = UDim.new(0, 10)})
-    local MainStroke = Create("UIStroke", {Parent = MainFrame, Color = Color3.new(1, 1, 1), Thickness = 1.2, Transparency = 0.3})
-    local StrokeGrad = Create("UIGradient", {Name = "ThemeGrad", Parent = MainStroke, Color = ColorSequence.new(AccentColor, SecondaryColor), Rotation = 45})
-
-    -- tinted glass overlay (red -> black)
-    local Glow = Create("Frame", {Parent = MainFrame, BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, Size = UDim2.new(1, 0, 1, 0), Active = false})
-    local GlowGrad = Create("UIGradient", {Name = "ThemeGrad", Parent = Glow, Color = ColorSequence.new(AccentColor, SecondaryColor), Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, 0.86), NumberSequenceKeypoint.new(1, 0.93)}), Rotation = 35})
+    local MainFrame = Create("Frame", {Parent = ScreenGui, BackgroundColor3 = BackgroundColor, Size = windowSize, Position = UDim2.new(0.5, 0, 0.5, 0), AnchorPoint = Vector2.new(0.5, 0.5), ClipsDescendants = true, BackgroundTransparency = 1, Active = true})
+    local MainScale = Create("UIScale", {Parent = MainFrame, Scale = 0.8})
+    Create("UICorner", {Parent = MainFrame, CornerRadius = UDim.new(0, 8)})
+    Create("UIStroke", {Parent = MainFrame, Color = Color3.fromRGB(40, 40, 45), Thickness = 1})
+    Tween(MainScale, {Scale = 1}, 0.5)
+    Tween(MainFrame, {BackgroundTransparency = 0}, 0.5)
 
     local BottomDragHitbox = Create("Frame", {
-        Parent = Root,
+        Parent = ScreenGui,
         BackgroundTransparency = 1,
-        Size = UDim2.new(0.6, 0, 0, 30),
-        Position = UDim2.new(0.5, 0, 1, 22),
+        Size = UDim2.new(0, 350, 0, 30),
         AnchorPoint = Vector2.new(0.5, 0.5),
         ZIndex = 145,
         Active = true
     })
 
-    local BAR_TRANSPARENCY = 0.6
+  
     local FloatingBottomBar = Create("Frame", {
         Parent = BottomDragHitbox,
-        BackgroundColor3 = Color3.new(1, 1, 1),
-        BackgroundTransparency = 1,
-        Size = UDim2.new(1, 0, 0, 5),
-        Position = UDim2.new(0, 0, 0.5, -2),
+        BackgroundColor3 = CardColor,
+        BackgroundTransparency = 0,
+        Size = UDim2.new(1, 0, 0, 6),
+        Position = UDim2.new(0, 0, 0.5, -3),
         ZIndex = 146
     })
     Create("UICorner", {Parent = FloatingBottomBar, CornerRadius = UDim.new(1, 0)})
+    local BottomBarStroke = Create("UIStroke", {
+        Parent = FloatingBottomBar, 
+        Color = Color3.fromRGB(50, 50, 55), 
+        Thickness = 1.2, 
+        Transparency = 0
+    })
 
-    MakeDraggable(BottomDragHitbox, Root)
+   
+    MakeDraggable(BottomDragHitbox, MainFrame)
 
-    MainFrame:GetPropertyChangedSignal("Visible"):Connect(function() BottomDragHitbox.Visible = MainFrame.Visible end)
-
-    local pendingA, pendingS, applyQueued, saveToken = nil, nil, false, 0
-    local function RunTheme()
-        applyQueued = false
-        local newA, newS = pendingA or AccentColor, pendingS or SecondaryColor
-        pendingA, pendingS = nil, nil
-        local oldA = AccentColor
-        if newA == oldA and newS == SecondaryColor then return end
-        AccentColor, SecondaryColor = newA, newS
-        local seq = ColorSequence.new(newA, newS)
-        StrokeGrad.Color = seq
-        GlowGrad.Color = seq
-        if oldA ~= newA then
-            local keep = {}
-            for _, ref in ipairs(ThemeRefs) do
-                local inst, prop = ref[1], ref[2]
-                if inst.Parent then
-                    keep[#keep + 1] = ref
-                    if inst[prop] == oldA then inst[prop] = newA end
-                end
-            end
-            ThemeRefs = keep
+    RunService.RenderStepped:Connect(function()
+        if MainFrame and MainFrame.Visible then
+            BottomDragHitbox.Visible = true
+            local currentScale = MainScale.Scale
+            local frameHeight = 420 * currentScale
+            local frameWidth = 650 * currentScale
+            
+            BottomDragHitbox.Position = UDim2.new(
+                MainFrame.Position.X.Scale,
+                MainFrame.Position.X.Offset,
+                MainFrame.Position.Y.Scale,
+                MainFrame.Position.Y.Offset + (frameHeight / 2) + 20
+            )
+            BottomDragHitbox.Size = UDim2.new(0, frameWidth * 0.6, 0, 30 * currentScale)
+            FloatingBottomBar.Size = UDim2.new(1, 0, 0, 6 * currentScale)
+            FloatingBottomBar.Position = UDim2.new(0, 0, 0.5, -(3 * currentScale))
+        else
+            BottomDragHitbox.Visible = false
         end
-        saveToken = saveToken + 1
-        local token = saveToken
-        task.delay(0.6, function()
-            if token ~= saveToken then return end
-            pcall(function()
-                local base = Library.SaveManager.BaseFolder
-                if not _isfolder(base) then _makefolder(base) end
-                _writefile(ThemeFile(), HttpService:JSONEncode({Accent = AccentColor:ToHex(), Secondary = SecondaryColor:ToHex()}))
-            end)
-        end)
-    end
-    Library._ApplyTheme = function(a, b)
-        pendingA = a or pendingA
-        pendingS = b or pendingS
-        if applyQueued then return end
-        applyQueued = true
-        task.delay(0.05, RunTheme)
-    end
+    end)
 
     local TopBar = Create("Frame", {Parent = MainFrame, BackgroundColor3 = BackgroundColor, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 40), Position = UDim2.new(0, 0, 0, 0), Active = true})
-    MakeDraggable(TopBar, Root)
+    MakeDraggable(TopBar, MainFrame)
     
     local titleOffsetX = 15
     if topbarLogo then
@@ -773,7 +607,7 @@ function Library:CreateWindow(options)
     Create("UICorner", {Parent = TabSearchBox, CornerRadius = UDim.new(0, 4)})
     local TabSearchStroke = Create("UIStroke", {Parent = TabSearchBox, Color = Color3.fromRGB(45, 45, 50), Thickness = 1})
     
-    local TabContainer = Create("ScrollingFrame", {Parent = Sidebar, BackgroundTransparency = 1, Size = UDim2.new(1, -15, 1, -40), Position = UDim2.new(0, 10, 0, 40), ScrollBarThickness = 0})
+    local TabContainer = Create("ScrollingFrame", {Parent = Sidebar, BackgroundTransparency = 1, Size = UDim2.new(1, -15, 1, -40), Position = UDim2.new(0, 10, 0, 40), ScrollBarThickness = 0, CanvasSize = UDim2.new(0, 0, 0, 0), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollingDirection = Enum.ScrollingDirection.Y, BorderSizePixel = 0})
     Create("UIListLayout", {Parent = TabContainer, SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 5)})
     local Divider = Create("Frame", {Parent = MainFrame, BackgroundColor3 = Color3.fromRGB(40, 40, 45), BorderSizePixel = 0, Size = UDim2.new(0, 1, 1, -40), Position = UDim2.new(0, sideBarWidth, 0, 40)})
 
@@ -781,18 +615,21 @@ function Library:CreateWindow(options)
 
     local Sphere = Create("ImageButton", {Parent = ScreenGui, BackgroundColor3 = BackgroundColor, BackgroundTransparency = 0.2, Size = UDim2.new(0, 50, 0, 50), Position = UDim2.new(0.5, 0, 0.5, 0), AnchorPoint = Vector2.new(0.5, 0.5), Visible = false, AutoButtonColor = false, ImageTransparency = 1, ClipsDescendants = true})
     Create("UICorner", {Parent = Sphere, CornerRadius = UDim.new(0, 20)})
-    Create("UIStroke", {Parent = Sphere, Color = AccentColor, Thickness = 2})
+    Create("UIStroke", {Parent = Sphere, Color = Color3.fromRGB(200,0,0), Thickness = 2})
     
    
     local SphereImageLabel = Create("ImageLabel", {Parent = Sphere, BackgroundTransparency = 1, Size = UDim2.new(0, sphIconSize, 0, sphIconSize), Position = UDim2.new(0.5, 0, 0.5, 0), AnchorPoint = Vector2.new(0.5, 0.5), Image = sphImage or "", ImageTransparency = 1, Visible = (not sphTextToggle and sphImage ~= nil)})
     local SphereTextLabel = Create("TextLabel", {Parent = Sphere, Text = sphWords, Font = Enum.Font.GothamBold, TextSize = 16, TextColor3 = AccentColor, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 1, 0), TextTransparency = 1, Visible = sphTextToggle})
     MakeDraggable(Sphere, Sphere)
 
-    local Window = {CurrentTab = nil, Tabs = {}, Title = Title, AllCards = {}, MainFrame = MainFrame, CurrentTransparency = MAIN_BG_TRANSPARENCY, ConfigElements = {}, MapId = options and (type(options) == "table") and (options.Map or options.MapId) or nil}
+    local Window = {CurrentTab = nil, Tabs = {}, Title = Title, AllCards = {}, MainFrame = MainFrame, CurrentTransparency = 0, ConfigElements = {}, MapId = options and (type(options) == "table") and (options.Map or options.MapId) or nil}
 
     function Window:SetTransparency(val)
         Window.CurrentTransparency = val
-        Tween(MainFrame, {BackgroundTransparency = val}, 0.25)
+        if MainFrame.Visible then
+            Tween(MainFrame, {BackgroundTransparency = val}, 0.3)
+            Tween(FloatingBottomBar, {BackgroundTransparency = val > 0 and 0.2 or 0}, 0.3)
+        end
     end
 
     function Window:SetMap(mapOption)
@@ -800,60 +637,40 @@ function Library:CreateWindow(options)
         SaveManager:SetMap(mapOption)
     end
 
-    local restorePos = Root.Position - UDim2.fromOffset(0, SLIDE)
-    local busy = false
-
-    local function ShowMain()
-        busy = true
-        Root.Position = restorePos + UDim2.fromOffset(0, SLIDE)
-        MainFrame.GroupTransparency = 1
-        MainFrame.Visible = true
-        Tween(MainFrame, {GroupTransparency = 0}, 0.3)
-        Tween(Root, {Position = restorePos}, 0.3)
-        Tween(FloatingBottomBar, {BackgroundTransparency = BAR_TRANSPARENCY}, 0.3)
-        task.delay(0.32, function() busy = false end)
-    end
-
-    local function HideMain(after)
-        busy = true
-        restorePos = Root.Position
-        Tween(MainFrame, {GroupTransparency = 1}, 0.22)
-        Tween(Root, {Position = restorePos + UDim2.fromOffset(0, SLIDE)}, 0.22)
-        Tween(FloatingBottomBar, {BackgroundTransparency = 1}, 0.22)
-        task.delay(0.24, function()
-            MainFrame.Visible = false
-            Root.Position = restorePos
-            busy = false
-            if after then after() end
-        end)
-    end
-
     MinBtn.MouseButton1Click:Connect(function()
-        if busy or not MainFrame.Visible then return end
-        HideMain(function()
-            Sphere.Size = UDim2.new(0, 0, 0, 0)
-            Sphere.Visible = true
-            Tween(Sphere, {Size = UDim2.new(0, 50, 0, 50)}, 0.3)
-            if not sphTextToggle and sphImage then
-                Tween(SphereImageLabel, {ImageTransparency = 0}, 0.3)
-            elseif sphTextToggle then
-                Tween(SphereTextLabel, {TextTransparency = 0}, 0.3)
-            end
-        end)
+        Tween(MainScale, {Scale = 0}, 0.4)
+        Tween(MainFrame, {BackgroundTransparency = 1}, 0.4)
+        Tween(FloatingBottomBar, {BackgroundTransparency = 1}, 0.4)
+        Tween(BottomBarStroke, {Transparency = 1}, 0.4)
+        task.wait(0.3)
+        MainFrame.Visible = false
+        BottomDragHitbox.Visible = false
+        Sphere.Visible = true
+        Tween(Sphere, {Size = UDim2.new(0, 50, 0, 50)}, 0.4)
+        
+       
+        if not sphTextToggle and sphImage then
+            Tween(SphereImageLabel, {ImageTransparency = 0}, 0.4)
+        elseif sphTextToggle then
+            Tween(SphereTextLabel, {TextTransparency = 0}, 0.4)
+        end
     end)
 
     Sphere.MouseButton1Click:Connect(function()
-        if busy then return end
-        Tween(Sphere, {Size = UDim2.new(0, 0, 0, 0)}, 0.2)
-        if not sphTextToggle and sphImage then Tween(SphereImageLabel, {ImageTransparency = 1}, 0.2) end
-        if sphTextToggle then Tween(SphereTextLabel, {TextTransparency = 1}, 0.2) end
-        task.delay(0.15, function()
-            Sphere.Visible = false
-            ShowMain()
-        end)
+        Tween(Sphere, {Size = UDim2.new(0, 0, 0, 0)}, 0.3)
+        
+        if not sphTextToggle and sphImage then Tween(SphereImageLabel, {ImageTransparency = 1}, 0.3) end
+        if sphTextToggle then Tween(SphereTextLabel, {TextTransparency = 1}, 0.3) end
+        
+        task.wait(0.2)
+        Sphere.Visible = false
+        MainFrame.Visible = true
+        BottomDragHitbox.Visible = true
+        Tween(MainScale, {Scale = 1}, 0.4)
+        Tween(MainFrame, {BackgroundTransparency = Window.CurrentTransparency}, 0.4)
+        Tween(FloatingBottomBar, {BackgroundTransparency = Window.CurrentTransparency > 0 and 0.2 or 0}, 0.4)
+        Tween(BottomBarStroke, {Transparency = 0}, 0.4)
     end)
-
-    ShowMain()
 
     local Popup = Create("Frame", {Parent = ScreenGui, BackgroundColor3 = Color3.fromRGB(0, 0, 0), BackgroundTransparency = 1, Size = UDim2.new(1, 0, 1, 0), ZIndex = 100, Visible = false, Active = true})
     local PopupCard = Create("Frame", {Parent = Popup, BackgroundColor3 = Color3.fromRGB(20, 20, 24), Size = UDim2.new(0, 320, 0, 160), Position = UDim2.new(0.5, 0, 0.5, 0), AnchorPoint = Vector2.new(0.5, 0.5), ZIndex = 101, BackgroundTransparency = 1, ClipsDescendants = false})
@@ -882,16 +699,25 @@ function Library:CreateWindow(options)
     end)
 
     YesBtn.MouseButton1Click:Connect(function()
-        Tween(Popup, {BackgroundTransparency = 1}, 0.25)
-        Tween(PopupCard, {BackgroundTransparency = 1}, 0.25)
-        Tween(PopupStroke, {Transparency = 1}, 0.25)
-        Tween(PopupTitle, {TextTransparency = 1}, 0.25)
-        Tween(PopupText, {TextTransparency = 1}, 0.25)
-        Tween(YesBtn, {BackgroundTransparency = 1, TextTransparency = 1}, 0.25)
-        Tween(NoBtn, {BackgroundTransparency = 1, TextTransparency = 1}, 0.25)
-        Tween(MainFrame, {GroupTransparency = 1}, 0.25)
-        Tween(FloatingBottomBar, {BackgroundTransparency = 1}, 0.25)
-        task.wait(0.3)
+        Tween(Popup, {BackgroundTransparency = 1}, 0.3)
+        Tween(PopupCard, {BackgroundTransparency = 1}, 0.3)
+        Tween(PopupStroke, {Transparency = 1}, 0.3)
+        Tween(PopupTitle, {TextTransparency = 1}, 0.3)
+        Tween(PopupText, {TextTransparency = 1}, 0.3)
+        Tween(YesBtn, {BackgroundTransparency = 1, TextTransparency = 1}, 0.3)
+        Tween(NoBtn, {BackgroundTransparency = 1, TextTransparency = 1}, 0.3)
+        Tween(MainScale, {Scale = 0.8}, 0.3)
+        Tween(MainFrame, {BackgroundTransparency = 1}, 0.3)
+        Tween(FloatingBottomBar, {BackgroundTransparency = 1}, 0.3)
+        Tween(BottomBarStroke, {Transparency = 1}, 0.3)
+
+        for _, desc in ipairs(MainFrame:GetDescendants()) do
+            if desc:IsA("TextLabel") or desc:IsA("TextButton") or desc:IsA("TextBox") then Tween(desc, {TextTransparency = 1}, 0.3) if desc.BackgroundTransparency < 1 then Tween(desc, {BackgroundTransparency = 1}, 0.3) end
+            elseif desc:IsA("ImageLabel") or desc:IsA("ImageButton") then Tween(desc, {ImageTransparency = 1}, 0.3)
+            elseif desc:IsA("Frame") or desc:IsA("ScrollingFrame") then if desc.BackgroundTransparency < 1 then Tween(desc, {BackgroundTransparency = 1}, 0.3) end
+            elseif desc:IsA("UIStroke") then Tween(desc, {Transparency = 1}, 0.3) end
+        end
+        task.wait(0.35)
         ScreenGui:Destroy()
     end)
 
@@ -966,7 +792,7 @@ function Library:CreateWindow(options)
             end
         end
 
-        local TabBtn = Create("TextButton", {Parent = TabContainer, Text = "", BackgroundColor3 = AccentColor, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 35), AutoButtonColor = false})
+        local TabBtn = Create("TextButton", {Parent = TabContainer, Text = "", BackgroundColor3 = HoverColor, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 35), AutoButtonColor = false})
         Create("UICorner", {Parent = TabBtn, CornerRadius = UDim.new(0, 6)})
         AddBounce(TabBtn, 0.98)
         local Indicator = Create("Frame", {Name = "Indicator", Parent = TabBtn, BackgroundColor3 = isLocked and Color3.fromRGB(255, 215, 0) or AccentColor, Size = UDim2.new(0, 3, 0, 0), Position = UDim2.new(0, 0, 0.5, 0), AnchorPoint = Vector2.new(0, 0.5)})
@@ -978,81 +804,9 @@ function Library:CreateWindow(options)
         end
 
         local TabContent = Create("Frame", {Parent = ContentArea, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 1, 0), Visible = false})
-        local PageNav = Create("ScrollingFrame", {
-            Parent = TabContent,
-            BackgroundTransparency = 1,
-            BorderSizePixel = 0,
-            Size = UDim2.new(1, 0, 0, 35),
-            CanvasSize = UDim2.new(0, 0, 0, 0),
-            AutomaticCanvasSize = Enum.AutomaticSize.X,
-            ScrollingDirection = Enum.ScrollingDirection.X,
-            ScrollBarThickness = 2,
-            ScrollBarImageColor3 = Color3.fromRGB(60, 60, 65),
-            ElasticBehavior = Enum.ElasticBehavior.Never,
-            ScrollingEnabled = true
-        })
-        local PageNavList = Create("UIListLayout", {Parent = PageNav, FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 15), VerticalAlignment = Enum.VerticalAlignment.Center})
+        local PageNav = Create("Frame", {Parent = TabContent, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 35)})
+        local PageNavList = Create("UIListLayout", {Parent = PageNav, FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 15), SortOrder = Enum.SortOrder.LayoutOrder, VerticalAlignment = Enum.VerticalAlignment.Center})
         local PageContainer = Create("Frame", {Parent = TabContent, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 1, -35), Position = UDim2.new(0, 0, 0, 35)})
-
-        local navDragging, navDragged, navStartX, navStartCanvas = false, false, 0, 0
-
-        local function navMaxX()
-            return math.max(PageNav.AbsoluteCanvasSize.X - PageNav.AbsoluteWindowSize.X, 0)
-        end
-
-        local function navPress(input)
-            if input.UserInputType == Enum.UserInputType.MouseButton1 then
-                navDragging = true
-                navDragged = false
-                navStartX = input.Position.X
-                navStartCanvas = PageNav.CanvasPosition.X
-            end
-        end
-
-        PageNav.InputBegan:Connect(navPress)
-
-        UserInputService.InputChanged:Connect(function(input)
-            if navDragging and input.UserInputType == Enum.UserInputType.MouseMovement then
-                local delta = input.Position.X - navStartX
-                if math.abs(delta) > 5 then navDragged = true end
-                if navDragged then
-                    PageNav.CanvasPosition = Vector2.new(math.clamp(navStartCanvas - delta, 0, navMaxX()), 0)
-                end
-            end
-        end)
-
-        UserInputService.InputEnded:Connect(function(input)
-            if input.UserInputType == Enum.UserInputType.MouseButton1 then
-                navDragging = false
-            end
-        end)
-
-        PageNav.InputChanged:Connect(function(input)
-            if input.UserInputType == Enum.UserInputType.MouseWheel then
-                local target = math.clamp(PageNav.CanvasPosition.X - input.Position.Z * 60, 0, navMaxX())
-                Tween(PageNav, {CanvasPosition = Vector2.new(target, 0)}, 0.15)
-            end
-        end)
-
-        local function navReveal(btn)
-            task.defer(function()
-                if not btn or not btn.Parent then return end
-                local viewW = PageNav.AbsoluteWindowSize.X
-                local cur = PageNav.CanvasPosition.X
-                local left = btn.AbsolutePosition.X - PageNav.AbsolutePosition.X + cur
-                local right = left + btn.AbsoluteSize.X
-                local target = cur
-                if left < cur + 10 then
-                    target = left - 10
-                elseif right > cur + viewW - 10 then
-                    target = right - viewW + 10
-                end
-                target = math.clamp(target, 0, navMaxX())
-                if math.abs(target - cur) > 1 then
-                    Tween(PageNav, {CanvasPosition = Vector2.new(target, 0)}, 0.25)
-                end
-            end)
-        end
 
         local TabConfig = {Button = TabBtn, Content = TabContent, Indicator = Indicator, Txt = Txt, Pages = {}, CurrentPage = nil}
         table.insert(Window.Tabs, TabConfig)
@@ -1078,11 +832,9 @@ function Library:CreateWindow(options)
             TabConfig.Content.Position = UDim2.new(0, 0, 0, 15)
             Tween(TabConfig.Content, {Position = UDim2.new(0, 0, 0, 0)}, 0.35)
 
-            Tween(TabBtn, {BackgroundTransparency = 0.8}, 0.2)
+            Tween(TabBtn, {BackgroundTransparency = 0}, 0.2)
             Tween(Indicator, {Size = UDim2.new(0, 3, 0, 18)}, 0.3)
             Tween(Txt, {TextColor3 = TextColor}, 0.2)
-
-            PageNav.CanvasPosition = Vector2.new(0, 0)
 
             if #TabConfig.Pages > 0 then
                 local firstPage = TabConfig.Pages[1]
@@ -1115,17 +867,66 @@ function Library:CreateWindow(options)
             local L_Layout = Create("UIListLayout", {Parent = LeftColumn, SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 10)})
             local R_Layout = Create("UIListLayout", {Parent = RightColumn, SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 10)})
             
-            L_Layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function() PageScroll.CanvasSize = UDim2.new(0, 0, 0, math.max(L_Layout.AbsoluteContentSize.Y, R_Layout.AbsoluteContentSize.Y) + 20) end)
-            R_Layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function() PageScroll.CanvasSize = UDim2.new(0, 0, 0, math.max(L_Layout.AbsoluteContentSize.Y, R_Layout.AbsoluteContentSize.Y) + 20) end)
+            local function UpdatePageCanvas()
+                local h = math.max(L_Layout.AbsoluteContentSize.Y, R_Layout.AbsoluteContentSize.Y)
+                LeftColumn.Size = UDim2.new(0.5, -5, 0, h)
+                RightColumn.Size = UDim2.new(0.5, -5, 0, h)
+                local fits = h + 10 <= PageScroll.AbsoluteSize.Y
+                PageScroll.CanvasSize = UDim2.new(0, 0, 0, fits and 0 or h + 20)
+                PageScroll.ScrollingEnabled = not fits
+            end
+            L_Layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(UpdatePageCanvas)
+            R_Layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(UpdatePageCanvas)
+            PageScroll:GetPropertyChangedSignal("AbsoluteSize"):Connect(UpdatePageCanvas)
 
             local PageObj = {Scroll = PageScroll, Btn = PageBtn, Highlight = PageHighlight, Left = true, LeftCol = LeftColumn, RightCol = RightColumn}
             table.insert(TabConfig.Pages, PageObj)
+            PageBtn.LayoutOrder = #TabConfig.Pages
 
-            PageBtn.InputBegan:Connect(navPress)
+            local pDragging, pMoved, pBlockClick, pStartX = false, false, false, 0
+            PageBtn.InputBegan:Connect(function(input)
+                if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                    pDragging, pMoved, pStartX = true, false, input.Position.X
+                end
+            end)
+            UserInputService.InputChanged:Connect(function(input)
+                if not pDragging then return end
+                if input.UserInputType ~= Enum.UserInputType.MouseMovement and input.UserInputType ~= Enum.UserInputType.Touch then return end
+                local x = input.Position.X
+                if not pMoved then
+                    if math.abs(x - pStartX) < 8 then return end
+                    pMoved = true
+                    PageBtn.TextTransparency = 0.4
+                end
+                local pages = TabConfig.Pages
+                local idx = table.find(pages, PageObj)
+                local newIdx
+                local prev, nxt = pages[idx - 1], pages[idx + 1]
+                if prev and x < prev.Btn.AbsolutePosition.X + prev.Btn.AbsoluteSize.X / 2 then
+                    newIdx = idx - 1
+                elseif nxt and x > nxt.Btn.AbsolutePosition.X + nxt.Btn.AbsoluteSize.X / 2 then
+                    newIdx = idx + 1
+                end
+                if newIdx then
+                    table.remove(pages, idx)
+                    table.insert(pages, newIdx, PageObj)
+                    for i, p in ipairs(pages) do p.Btn.LayoutOrder = i end
+                end
+            end)
+            UserInputService.InputEnded:Connect(function(input)
+                if not pDragging then return end
+                if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                    pDragging = false
+                    PageBtn.TextTransparency = 0
+                    if pMoved then
+                        pBlockClick = true
+                        task.delay(0.15, function() pBlockClick = false end)
+                    end
+                end
+            end)
 
             PageBtn.MouseButton1Click:Connect(function()
-                if navDragged then return end
-                navReveal(PageBtn)
+                if pBlockClick then return end
                 if TabConfig.CurrentPage == PageObj then return end
                 if TabConfig.CurrentPage then
                     Tween(TabConfig.CurrentPage.Btn, {TextColor3 = SubTextColor}, 0.2)
@@ -1246,7 +1047,7 @@ function Library:CreateWindow(options)
                     })
 
                     local ContentLbl = Create("TextLabel", {
-                        Parent = ParaFrame, Text = content or "", Font = Enum.Font.Gotham, TextSize = 12,
+                        Parent = ParaFrame, Text = content or "", Font = Enum.Font.Gotham, TextSize = 8.5,
                         TextColor3 = SubTextColor, BackgroundTransparency = 1,
                         Size = UDim2.new(1, 0, 0, 0),
                         Position = hasTitle and UDim2.new(0, 0, 0, 22) or UDim2.new(0, 0, 0, 0),
@@ -1745,11 +1546,11 @@ function Library:CreateWindow(options)
                     Create("UICorner", {Parent = NameBox, CornerRadius = UDim.new(0, 4)})
                     Create("UIStroke", {Parent = NameBox, Color = Color3.fromRGB(45, 45, 50), Thickness = 1})
 
-                    local CreateBtn = Create("TextButton", {Parent = Controls, Text = "Create Save", Font = Enum.Font.GothamBold, TextSize = 12, TextColor3 = Color3.fromRGB(255,255,255), BackgroundColor3 = AccentColor, Size = UDim2.new(0.5, -5, 0, 26), Position = UDim2.new(0, 0, 0, 35), AutoButtonColor = false})
+                    local CreateBtn = Create("TextButton", {Parent = Controls, Text = "Create Save", Font = Enum.Font.GothamBold, TextSize = 12, TextColor3 = Color3.fromRGB(255,255,255), BackgroundColor3 = Color3.fromRGB(190, 140, 255), Size = UDim2.new(0.5, -5, 0, 26), Position = UDim2.new(0, 0, 0, 35), AutoButtonColor = false})
                     Create("UICorner", {Parent = CreateBtn, CornerRadius = UDim.new(0, 4)})
                     AddBounce(CreateBtn)
 
-                    local DeleteTogBtn = Create("TextButton", {Parent = Controls, Text = "Delete: OFF", Font = Enum.Font.GothamBold, TextSize = 12, TextColor3 = TextColor, BackgroundColor3 = Color3.fromRGB(45, 45, 50), Size = UDim2.new(0.5, -5, 0, 26), Position = UDim2.new(0.5, 5, 0, 35), AutoButtonColor = false})
+                    local DeleteTogBtn = Create("TextButton", {Parent = Controls, Text = "Delete Mode: OFF", Font = Enum.Font.GothamBold, TextSize = 12, TextColor3 = TextColor, BackgroundColor3 = Color3.fromRGB(45, 45, 50), Size = UDim2.new(0.5, -5, 0, 26), Position = UDim2.new(0.5, 5, 0, 35), AutoButtonColor = false})
                     Create("UICorner", {Parent = DeleteTogBtn, CornerRadius = UDim.new(0, 4)})
                     AddBounce(DeleteTogBtn)
 
@@ -1768,7 +1569,7 @@ function Library:CreateWindow(options)
                         Description = "Welcome to the Saves System. Here are your instructions:\n\n" ..
                         "1. Create a Save: Type a name in the text box below and click 'Create Save'. This executes the configuration saving.\n" ..
                         "2. Create a Name: Any string is valid. Naming it the exact same as an existing save will not overwrite the old one; it inherently creates a new duplicate file seamlessly.\n" ..
-                        "3. Delete a Save Loader: Click 'Delete: OFF' to toggle it ON. Click the file you want deleted (it turns red). Click 'Delete Selected'. A prompt will appear; click Yes to permanently erase.\n" ..
+                        "3. Delete a Save Loader: Click 'Delete Mode: OFF' to toggle it ON. Click the file you want deleted (it turns red). Click 'Delete Selected'. A prompt will appear; click Yes to permanently erase.\n" ..
                         "4. Saves Loader Functionality: The system pulls all modified user data (Toggles, Sliders, Colors) and exports it securely as JSON to your workspace. Clicking 'Load' pulls it back in.\n" ..
                         "5. Edit / Overwrite: Click 'Edit' on a save. Change the name inside the input box, then click 'Save Edit'. This effectively edits the target.\n" ..
                         "6. Unedit Saves Loader: If you mistakenly clicked 'Edit' or 'Delete Mode', simply click the 'Cancel' button to back out without causing changes."
@@ -1816,13 +1617,13 @@ function Library:CreateWindow(options)
                                 local Row = Create("Frame", {Parent = Monitor, BackgroundColor3 = BackgroundColor, Size = UDim2.new(1, 0, 0, 30)})
                                 Create("UICorner", {Parent = Row, CornerRadius = UDim.new(0, 4)})
                                 
-                                local Title = Create("TextLabel", {Parent = Row, Text = displayFName, Font = Enum.Font.Gotham, TextSize = 12, TextColor3 = TextColor, BackgroundTransparency = 1, ClipsDescendants = true, Size = UDim2.new(1, -120, 1, 0), Position = UDim2.new(0, 10, 0, 0), TextXAlignment = Enum.TextXAlignment.Left})
+                                local Title = Create("TextLabel", {Parent = Row, Text = displayFName, Font = Enum.Font.Gotham, TextSize = 12, TextColor3 = TextColor, BackgroundTransparency = 1, Size = UDim2.new(1, -84, 1, 0), Position = UDim2.new(0, 10, 0, 0), TextXAlignment = Enum.TextXAlignment.Left})
                                 
                                 local StarBtn = Create("TextButton", {Parent = Row, Text = isAutoload and "★" or "☆", Font = Enum.Font.GothamBold, TextSize = 14, TextColor3 = isAutoload and Color3.fromRGB(255, 215, 0) or SubTextColor, BackgroundColor3 = Color3.fromRGB(45, 45, 50), Size = UDim2.new(0, 22, 0, 20), Position = UDim2.new(1, -103, 0.5, -10), AutoButtonColor = false})
                                 Create("UICorner", {Parent = StarBtn, CornerRadius = UDim.new(0, 4)})
                                 AddBounce(StarBtn)
 
-                                local LoadBtn = Create("TextButton", {Parent = Row, Text = "Load", Font = Enum.Font.GothamBold, TextSize = 10, TextColor3 = TextColor, BackgroundColor3 = Color3.fromRGB(150, 32, 48), Size = UDim2.new(0, 32, 0, 20), Position = UDim2.new(1, -77, 0.5, -10), AutoButtonColor = false})
+                                local LoadBtn = Create("TextButton", {Parent = Row, Text = "Load", Font = Enum.Font.GothamBold, TextSize = 10, TextColor3 = TextColor, BackgroundColor3 = Color3.fromRGB(45, 120, 60), Size = UDim2.new(0, 32, 0, 20), Position = UDim2.new(1, -77, 0.5, -10), AutoButtonColor = false})
                                 Create("UICorner", {Parent = LoadBtn, CornerRadius = UDim.new(0, 4)})
                                 AddBounce(LoadBtn)
 
@@ -1910,7 +1711,7 @@ function Library:CreateWindow(options)
                     DeleteTogBtn.MouseButton1Click:Connect(function()
                         if editMode then return end
                         deleteMode = not deleteMode
-                        DeleteTogBtn.Text = deleteMode and "Delete: ON" or "Delete: OFF"
+                        DeleteTogBtn.Text = deleteMode and "Delete Mode: ON" or "Delete Mode: OFF"
                         Tween(DeleteTogBtn, {BackgroundColor3 = deleteMode and Color3.fromRGB(180, 50, 50) or Color3.fromRGB(45, 45, 50)}, 0.2)
                         
                         ActionArea.Visible = deleteMode
@@ -1964,7 +1765,7 @@ function Library:CreateWindow(options)
                             Tween(AutoloadKnob, {Position = UDim2.new(0, 2, 0.5, -7)}, 0.3)
                         end
                         deleteMode = false
-                        DeleteTogBtn.Text = "Delete: OFF"
+                        DeleteTogBtn.Text = "Delete Mode: OFF"
                         DeleteTogBtn.BackgroundColor3 = Color3.fromRGB(45, 45, 50)
                         ActionArea.Visible = false
                         CreateBtn.Visible = true
@@ -1980,7 +1781,7 @@ function Library:CreateWindow(options)
                     CancelActionBtn.MouseButton1Click:Connect(function()
                         editMode = false
                         deleteMode = false
-                        DeleteTogBtn.Text = "Delete: OFF"
+                        DeleteTogBtn.Text = "Delete Mode: OFF"
                         DeleteTogBtn.BackgroundColor3 = Color3.fromRGB(45, 45, 50)
                         ActionArea.Visible = false
                         CreateBtn.Visible = true
@@ -2060,7 +1861,7 @@ function Library:CreateWindow(options)
         end
 
         if isDefault then
-            TabBtn.BackgroundTransparency = 0.8
+            TabBtn.BackgroundTransparency = 0
             Indicator.Size = UDim2.new(0, 3, 0, 18)
             Txt.TextColor3 = TextColor
             TabContent.Visible = true
