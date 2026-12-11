@@ -804,9 +804,46 @@ function Library:CreateWindow(options)
         end
 
         local TabContent = Create("Frame", {Parent = ContentArea, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 1, 0), Visible = false})
-        local PageNav = Create("Frame", {Parent = TabContent, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 35)})
+        local PageNav = Create("ScrollingFrame", {Parent = TabContent, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 35), BorderSizePixel = 0, ScrollBarThickness = 0, CanvasSize = UDim2.new(0, 0, 0, 0), AutomaticCanvasSize = Enum.AutomaticSize.X, ScrollingDirection = Enum.ScrollingDirection.X, ElasticBehavior = Enum.ElasticBehavior.Never})
         local PageNavList = Create("UIListLayout", {Parent = PageNav, FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 15), SortOrder = Enum.SortOrder.LayoutOrder, VerticalAlignment = Enum.VerticalAlignment.Center})
         local PageContainer = Create("Frame", {Parent = TabContent, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 1, -35), Position = UDim2.new(0, 0, 0, 35)})
+
+        local navDragging, navMoved, navStartX, navStartCanvas = false, false, 0, 0
+        local navBlockClick = false
+        local function AttachNavDrag(gui)
+            gui.InputBegan:Connect(function(input)
+                if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                    navDragging, navMoved = true, false
+                    navStartX, navStartCanvas = input.Position.X, PageNav.CanvasPosition.X
+                end
+            end)
+        end
+        AttachNavDrag(PageNav)
+        UserInputService.InputChanged:Connect(function(input)
+            if not navDragging then return end
+            if input.UserInputType ~= Enum.UserInputType.MouseMovement and input.UserInputType ~= Enum.UserInputType.Touch then return end
+            local dx = input.Position.X - navStartX
+            if not navMoved and math.abs(dx) < 6 then return end
+            navMoved = true
+            local maxX = math.max(0, PageNav.AbsoluteCanvasSize.X - PageNav.AbsoluteSize.X)
+            PageNav.CanvasPosition = Vector2.new(math.clamp(navStartCanvas - dx, 0, maxX), 0)
+        end)
+        UserInputService.InputEnded:Connect(function(input)
+            if not navDragging then return end
+            if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                navDragging = false
+                if navMoved then
+                    navBlockClick = true
+                    task.delay(0.15, function() navBlockClick = false end)
+                end
+            end
+        end)
+        PageNav.InputChanged:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.MouseWheel then
+                local maxX = math.max(0, PageNav.AbsoluteCanvasSize.X - PageNav.AbsoluteSize.X)
+                PageNav.CanvasPosition = Vector2.new(math.clamp(PageNav.CanvasPosition.X - input.Position.Z * 40, 0, maxX), 0)
+            end
+        end)
 
         local TabConfig = {Button = TabBtn, Content = TabContent, Indicator = Indicator, Txt = Txt, Pages = {}, CurrentPage = nil}
         table.insert(Window.Tabs, TabConfig)
@@ -883,50 +920,10 @@ function Library:CreateWindow(options)
             table.insert(TabConfig.Pages, PageObj)
             PageBtn.LayoutOrder = #TabConfig.Pages
 
-            local pDragging, pMoved, pBlockClick, pStartX = false, false, false, 0
-            PageBtn.InputBegan:Connect(function(input)
-                if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-                    pDragging, pMoved, pStartX = true, false, input.Position.X
-                end
-            end)
-            UserInputService.InputChanged:Connect(function(input)
-                if not pDragging then return end
-                if input.UserInputType ~= Enum.UserInputType.MouseMovement and input.UserInputType ~= Enum.UserInputType.Touch then return end
-                local x = input.Position.X
-                if not pMoved then
-                    if math.abs(x - pStartX) < 8 then return end
-                    pMoved = true
-                    PageBtn.TextTransparency = 0.4
-                end
-                local pages = TabConfig.Pages
-                local idx = table.find(pages, PageObj)
-                local newIdx
-                local prev, nxt = pages[idx - 1], pages[idx + 1]
-                if prev and x < prev.Btn.AbsolutePosition.X + prev.Btn.AbsoluteSize.X / 2 then
-                    newIdx = idx - 1
-                elseif nxt and x > nxt.Btn.AbsolutePosition.X + nxt.Btn.AbsoluteSize.X / 2 then
-                    newIdx = idx + 1
-                end
-                if newIdx then
-                    table.remove(pages, idx)
-                    table.insert(pages, newIdx, PageObj)
-                    for i, p in ipairs(pages) do p.Btn.LayoutOrder = i end
-                end
-            end)
-            UserInputService.InputEnded:Connect(function(input)
-                if not pDragging then return end
-                if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-                    pDragging = false
-                    PageBtn.TextTransparency = 0
-                    if pMoved then
-                        pBlockClick = true
-                        task.delay(0.15, function() pBlockClick = false end)
-                    end
-                end
-            end)
+            AttachNavDrag(PageBtn)
 
             PageBtn.MouseButton1Click:Connect(function()
-                if pBlockClick then return end
+                if navBlockClick then return end
                 if TabConfig.CurrentPage == PageObj then return end
                 if TabConfig.CurrentPage then
                     Tween(TabConfig.CurrentPage.Btn, {TextColor3 = SubTextColor}, 0.2)
