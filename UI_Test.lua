@@ -613,13 +613,28 @@ function Library:CreateWindow(options)
 
     local ContentArea = Create("Frame", {Parent = MainFrame, BackgroundTransparency = 1, Size = UDim2.new(1, -(sideBarWidth + 5), 1, -40), Position = UDim2.new(0, sideBarWidth + 5, 0, 40), Active = true})
 
-    local Sphere = Create("ImageButton", {Parent = ScreenGui, BackgroundColor3 = BackgroundColor, BackgroundTransparency = 0.2, Size = UDim2.new(0, 50, 0, 50), Position = UDim2.new(0.5, 0, 0.5, 0), AnchorPoint = Vector2.new(0.5, 0.5), Visible = false, AutoButtonColor = false, ImageTransparency = 1, ClipsDescendants = true})
-    Create("UICorner", {Parent = Sphere, CornerRadius = UDim.new(0, 20)})
+    local SphereW, SphereH = 230, 36
+    local sphUseImage = (not sphTextToggle) and sphImage ~= nil
+    local Sphere = Create("ImageButton", {Parent = ScreenGui, BackgroundColor3 = BackgroundColor, BackgroundTransparency = 0.2, Size = UDim2.new(0, SphereW, 0, SphereH), Position = UDim2.new(0.5, 0, 0.5, 0), AnchorPoint = Vector2.new(0.5, 0.5), Visible = false, AutoButtonColor = false, ImageTransparency = 1, ClipsDescendants = true})
+    Create("UICorner", {Parent = Sphere, CornerRadius = UDim.new(0, 8)})
     Create("UIStroke", {Parent = Sphere, Color = Color3.fromRGB(200,0,0), Thickness = 2})
-    
-   
-    local SphereImageLabel = Create("ImageLabel", {Parent = Sphere, BackgroundTransparency = 1, Size = UDim2.new(0, sphIconSize, 0, sphIconSize), Position = UDim2.new(0.5, 0, 0.5, 0), AnchorPoint = Vector2.new(0.5, 0.5), Image = sphImage or "", ImageTransparency = 1, Visible = (not sphTextToggle and sphImage ~= nil)})
-    local SphereTextLabel = Create("TextLabel", {Parent = Sphere, Text = sphWords, Font = Enum.Font.GothamBold, TextSize = 16, TextColor3 = AccentColor, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 1, 0), TextTransparency = 1, Visible = sphTextToggle})
+
+    local iconSz = math.min(sphIconSize, SphereH - 10)
+    local SphereImageLabel = Create("ImageLabel", {Parent = Sphere, BackgroundTransparency = 1, Size = UDim2.new(0, iconSz, 0, iconSz), Position = UDim2.new(0, 10, 0.5, 0), AnchorPoint = Vector2.new(0, 0.5), Image = sphImage or "", ImageTransparency = 1, Visible = sphUseImage})
+    local SphereTextLabel = Create("TextLabel", {Parent = Sphere, Text = sphWords, Font = Enum.Font.GothamBold, TextSize = 13, TextColor3 = AccentColor, BackgroundTransparency = 1, Size = UDim2.new(0, 30, 1, 0), Position = UDim2.new(0, 6, 0, 0), TextTransparency = 1, Visible = not sphUseImage})
+    local SphereNameLabel = Create("TextLabel", {Parent = Sphere, Text = hubName, Font = Enum.Font.GothamBold, TextSize = 13, TextColor3 = TextColor, BackgroundTransparency = 1, Size = UDim2.new(1, -112, 1, 0), Position = UDim2.new(0, 42, 0, 0), TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, TextTransparency = 1})
+    local SphereTimeLabel = Create("TextLabel", {Parent = Sphere, Text = "00:00:00", Font = Enum.Font.Gotham, TextSize = 12, TextColor3 = SubTextColor, BackgroundTransparency = 1, Size = UDim2.new(0, 64, 1, 0), Position = UDim2.new(1, -72, 0, 0), TextXAlignment = Enum.TextXAlignment.Right, TextTransparency = 1})
+
+    local scriptStart = os.time()
+    task.spawn(function()
+        while ScreenGui and ScreenGui.Parent do
+            if Sphere.Visible then
+                local t = os.time() - scriptStart
+                SphereTimeLabel.Text = string.format("%02d:%02d:%02d", math.floor(t / 3600), math.floor(t / 60) % 60, t % 60)
+            end
+            task.wait(1)
+        end
+    end)
     MakeDraggable(Sphere, Sphere)
 
     local Window = {CurrentTab = nil, Tabs = {}, Title = Title, AllCards = {}, MainFrame = MainFrame, CurrentTransparency = 0, ConfigElements = {}, MapId = options and (type(options) == "table") and (options.Map or options.MapId) or nil}
@@ -646,21 +661,22 @@ function Library:CreateWindow(options)
         MainFrame.Visible = false
         BottomDragHitbox.Visible = false
         Sphere.Visible = true
-        Tween(Sphere, {Size = UDim2.new(0, 50, 0, 50)}, 0.4)
-        
-       
-        if not sphTextToggle and sphImage then
+        Sphere.Size = UDim2.new(0, 0, 0, SphereH)
+        Tween(Sphere, {Size = UDim2.new(0, SphereW, 0, SphereH)}, 0.4)
+        if sphUseImage then
             Tween(SphereImageLabel, {ImageTransparency = 0}, 0.4)
-        elseif sphTextToggle then
+        else
             Tween(SphereTextLabel, {TextTransparency = 0}, 0.4)
         end
+        Tween(SphereNameLabel, {TextTransparency = 0}, 0.4)
+        Tween(SphereTimeLabel, {TextTransparency = 0}, 0.4)
     end)
 
     Sphere.MouseButton1Click:Connect(function()
-        Tween(Sphere, {Size = UDim2.new(0, 0, 0, 0)}, 0.3)
-        
-        if not sphTextToggle and sphImage then Tween(SphereImageLabel, {ImageTransparency = 1}, 0.3) end
-        if sphTextToggle then Tween(SphereTextLabel, {TextTransparency = 1}, 0.3) end
+        Tween(Sphere, {Size = UDim2.new(0, 0, 0, SphereH)}, 0.3)
+        if sphUseImage then Tween(SphereImageLabel, {ImageTransparency = 1}, 0.3) else Tween(SphereTextLabel, {TextTransparency = 1}, 0.3) end
+        Tween(SphereNameLabel, {TextTransparency = 1}, 0.3)
+        Tween(SphereTimeLabel, {TextTransparency = 1}, 0.3)
         
         task.wait(0.2)
         Sphere.Visible = false
