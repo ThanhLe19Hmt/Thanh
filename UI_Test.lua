@@ -948,7 +948,7 @@ function Library:CreateWindow(options)
                 PageHighlight.BackgroundTransparency = 0
             end
 
-            function PageObj:CreateSection(sectionName, side)
+            function PageObj:CreateSection(sectionName, side, startCollapsed)
                 local targetColumn
                 if side == "Left" or side == "left" then
                     targetColumn = LeftColumn
@@ -974,7 +974,20 @@ function Library:CreateWindow(options)
                 local Pad = Create("UIPadding", {Parent = ItemContainer, PaddingBottom = UDim.new(0, 10), PaddingTop = UDim.new(0, 5)})
                 local SList = Create("UIListLayout", {Parent = ItemContainer, SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 8)})
 
+                local collapsed = false
+                local ToggleBtn = Create("TextButton", {Parent = SectionContainer, Text = "", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 30), ZIndex = 5, AutoButtonColor = false})
+                local ToggleIcon = Create("TextLabel", {Parent = ToggleBtn, Text = "-", Font = Enum.Font.GothamBold, TextSize = 16, TextColor3 = SubTextColor, BackgroundTransparency = 1, Size = UDim2.new(0, 20, 1, 0), Position = UDim2.new(1, -28, 0, 0)})
+                local function SetCollapsed(state)
+                    collapsed = state
+                    ItemContainer.Visible = not collapsed
+                    ToggleIcon.Text = collapsed and "+" or "-"
+                end
+                ToggleBtn.MouseButton1Click:Connect(function() SetCollapsed(not collapsed) end)
+                if startCollapsed then SetCollapsed(true) end
+
                 local Elements = {}
+                function Elements:SetCollapsed(state) SetCollapsed(state) end
+                function Elements:Toggle_Collapse() SetCollapsed(not collapsed) end
 
                 function Elements:AddCopyButton(name, copyText, infoData)
                     local BtnFrame = Create("Frame", {Parent = ItemContainer, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 30)})
