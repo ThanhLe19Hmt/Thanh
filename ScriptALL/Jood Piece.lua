@@ -321,6 +321,7 @@ HL = { enabled = false, busy = false, selected = "Homelander", state = "idle", t
     spawnSeq = 0, spawnAtFire = 0, cooldownUntil = 0, pendingAt = 0, farmMob = nil, lastIslandTp = 0 } -- Auto Boss Homelander
 GYU = { enabled = false, busy = false, selected = "Gyutaro", state = "idle", tries = 0, beat = 0, gen = 0, runGen = 0,
     spawnSeq = 0, spawnAtFire = 0, cooldownUntil = 0, pendingAt = 0, farmMob = nil, lastIslandTp = 0 } -- Auto Boss Gyutaro
+DUO = { enabled = false, farmMob = nil, fight = nil, locked = false, lastIslandTp = 0 } -- Auto Crimson + Ragna
 GR = { enabled = false, selected = "Wind Grimoire", farmMob = nil, lastIslandTp = 0, status = "OFF" } -- Auto Grimoires
 farmEngaged = false      -- true only while a live target mob exists and we are on it
 --  set by the UI (updates the Target paragraph)
@@ -714,7 +715,7 @@ end
 local function autoFarmStepInner()
     farmEngaged = false
     if VON.busy or SB.busy or GI.busy or WOU.busy or HL.busy or GYU.busy then return end -- summon sequence is moving the character
-    if not CONFIG.AutoFarm and not CONFIG.AutoBoss and not raidFarmActive and not VON.enabled and not SB.enabled and not GI.enabled and not WOU.enabled and not HL.enabled and not GYU.enabled and not GR.enabled then bossLocked = false; return end
+    if not CONFIG.AutoFarm and not CONFIG.AutoBoss and not raidFarmActive and not VON.enabled and not SB.enabled and not GI.enabled and not WOU.enabled and not HL.enabled and not GYU.enabled and not DUO.enabled and not GR.enabled then bossLocked = false; return end
 
     local wantBoss = CONFIG.AutoBoss and not raidFarmActive and #CONFIG.BossNames > 0
     local wantMob = CONFIG.AutoFarm or raidFarmActive
@@ -743,6 +744,10 @@ local function autoFarmStepInner()
 
     if GYU.enabled and GYU.farmMob and not raidFarmActive then
         wantMob = true; targetName = GYU.farmMob -- no Brother Head: farm Daki
+    end
+
+    if DUO.enabled and DUO.farmMob and not raidFarmActive then
+        wantMob = true; targetName = DUO.farmMob
     end
 
     if CONFIG.AutoBoss and not raidFarmActive then
@@ -840,6 +845,16 @@ local function autoFarmStepInner()
         end
     end
 
+    -- Crimson + Ragna: direct fight only for a boss that cannot be dragged
+    local duoFight = DUO.enabled and not raidFarmActive and DUO.fight
+    if duoFight and isAliveModel(duoFight) then
+        bossLocked, DUO.locked = true, true
+        currentTarget, targetName, lastBossName = duoFight, duoFight.Name, duoFight.Name
+    elseif DUO.locked then
+        bossLocked, DUO.locked, currentTarget = false, false, nil
+        targetName = DUO.farmMob or targetName
+    end
+
     -- 2) boss has priority: pick one as soon as any selected boss is alive
     if not bossLocked and wantBoss then
         local n, m = pickRandomAliveBoss()
@@ -891,7 +906,7 @@ end
 function autoFarmStep()
     if VON.busy or SB.busy or GI.busy or WOU.busy or HL.busy or GYU.busy then return end
     autoFarmStepInner()
-    if not (CONFIG.AutoFarm or CONFIG.AutoBoss or raidFarmActive or VON.enabled or SB.enabled or GI.enabled or WOU.enabled or HL.enabled or GYU.enabled or GR.enabled) then
+    if not (CONFIG.AutoFarm or CONFIG.AutoBoss or raidFarmActive or VON.enabled or SB.enabled or GI.enabled or WOU.enabled or HL.enabled or GYU.enabled or DUO.enabled or GR.enabled) then
         holdCFrame = nil
         return
     end
@@ -935,7 +950,7 @@ end
 
 -- Skills only fire while a hack feature (currently Auto Farm) is running
 function isHackRunning()
-    return (CONFIG.AutoFarm or CONFIG.AutoBoss or raidFarmActive or VON.enabled or SB.enabled or GI.enabled or WOU.enabled or HL.enabled or GYU.enabled or GR.enabled) and farmEngaged
+    return (CONFIG.AutoFarm or CONFIG.AutoBoss or raidFarmActive or VON.enabled or SB.enabled or GI.enabled or WOU.enabled or HL.enabled or GYU.enabled or DUO.enabled or GR.enabled) and farmEngaged
 end
 
 end
@@ -1932,6 +1947,7 @@ if not IN_RAID_MAP then
         { label = "WoU",          key = "WOU" },
         { label = "Homelander",   key = "HL" },
         { label = "Gyutaro",      key = "GYU" },
+        { label = "Crimson + Ragna", key = "DUO" },
         { label = "Flashy Flash", key = "SB", sb = "Flashy Flash" },
         { label = "Sukuna",       key = "SB", sb = "Sukuna" },
         { label = "Aizen",        key = "SB", sb = "Aizen" },
@@ -1985,6 +2001,7 @@ if not IN_RAID_MAP then
         WOU = genericImpl(WOU, function() WOU.lastFire = 0 end),
         HL = genericImpl(HL),
         GYU = genericImpl(GYU, function() GYU.lastFire = 0 end),
+        DUO = genericImpl(DUO, function() DUO.reset() end),
     }
 
     local bossSumPara
@@ -2031,6 +2048,7 @@ if not IN_RAID_MAP then
     VON.setStatus = function(m) VON.status = m; bossSetStatus(m) end
     SB.setStatus, GI.setStatus, WOU.setStatus, HL.setStatus, GYU.setStatus = bossSetStatus, bossSetStatus, bossSetStatus, bossSetStatus, bossSetStatus
 
+    DUO.setStatus = bossSetStatus
     -- used by the safety stops inside the features (BOSSAUTO.X.off(); setTog(BOSSAUTO.X.tog, false))
     local function bossAutoEntry(key, title, M)
         BOSSAUTO[key] = { title = title, tog = bossTog, isOn = function() return M.enabled end, off = function()
@@ -2045,6 +2063,7 @@ if not IN_RAID_MAP then
     bossAutoEntry("WOU", "Auto Boss WoU", WOU)
     bossAutoEntry("HL", "Auto Boss Homelander", HL)
     bossAutoEntry("GYU", "Auto Boss Gyutaro", GYU)
+    bossAutoEntry("DUO", "Auto Crimson + Ragna", DUO)
     local BOSS_LIST = {"Speed", "Doraemon", "Rune User1", "Rune User2", "Rune User3", "Key Man", "Beast Warriors", "Cloud Pirate", "Akaza", "Itachi", "Clover Man", "Vergil", "Spaceship"}
     local bossStatusPara = s2:Paragraph({Title = "Boss spawn", Content = "Scanning..."})
     local BOSS_SET, lastSeen = {}, {}
@@ -2190,7 +2209,7 @@ do
         end})
     end
 
-    sSkill:Toggle({Title = "Auto Transform", Desc = "Autu Transform: Von Joestar(F), Alucard(F), Gohan Beast(V), Gear5(Z), Gyutaro(F), Boros(Z), SPOH(F).", Id = "AUTO_TRANSFORM", Value = false, Callback = function(v)
+    sSkill:Toggle({Title = "Auto Transform", Desc = "Autu Transform: Von Joestar(F), Alucard(F), Gohan Beast(V), Gear5(Z), Gyutaro(F), Boros(Z).", Id = "AUTO_TRANSFORM", Value = false, Callback = function(v)
         CONFIG.AutoTransform = v
     end})
 
@@ -2955,7 +2974,7 @@ end
 local function sbStep(gen)
     local function cur() return SB.enabled and SB.gen == gen end
     if not cur() then return end -- stop immediately when Auto Boss Summon is switched OFF
-    if VON.enabled or GI.enabled or WOU.enabled or HL.enabled or GYU.enabled then sbStatus("Turn off the other Auto Boss toggles first"); return end
+    if VON.enabled or GI.enabled or WOU.enabled or HL.enabled or GYU.enabled or DUO.enabled then sbStatus("Turn off the other Auto Boss toggles first"); return end
     local boss = SB.find()
     if boss then
         SB.state = "fighting"; SB.tries = 0
@@ -3176,7 +3195,7 @@ end
 
 local function giStep(gen)
     local function cur() return GI.enabled and GI.gen == gen end
-    if VON.enabled or SB.enabled or WOU.enabled or HL.enabled or GYU.enabled then giStatus("Turn off the other Auto Boss toggles first"); return end
+    if VON.enabled or SB.enabled or WOU.enabled or HL.enabled or GYU.enabled or DUO.enabled then giStatus("Turn off the other Auto Boss toggles first"); return end
     local boss = GI.find()
     if boss then
         GI.state = "fighting"; GI.tries = 0
@@ -3361,7 +3380,7 @@ end
 
 local function wouStep(gen)
     local function cur() return WOU.enabled and WOU.gen == gen end
-    if VON.enabled or SB.enabled or GI.enabled or HL.enabled or GYU.enabled then wouStatus("Turn off the other Auto Boss toggles first"); return end
+    if VON.enabled or SB.enabled or GI.enabled or HL.enabled or GYU.enabled or DUO.enabled then wouStatus("Turn off the other Auto Boss toggles first"); return end
     local boss = WOU.find()
     if boss then
         WOU.state = "fighting"; WOU.tries = 0
@@ -3549,7 +3568,7 @@ end
 
 local function hlStep(gen)
     local function cur() return HL.enabled and HL.gen == gen end
-    if VON.enabled or SB.enabled or GI.enabled or WOU.enabled or GYU.enabled then hlStatus("Turn off the other Auto Boss toggles first"); return end
+    if VON.enabled or SB.enabled or GI.enabled or WOU.enabled or GYU.enabled or DUO.enabled then hlStatus("Turn off the other Auto Boss toggles first"); return end
     local boss = HL.find()
     if boss then
         HL.state = "fighting"; HL.tries = 0
@@ -3736,7 +3755,7 @@ end
 
 local function gyuStep(gen)
     local function cur() return GYU.enabled and GYU.gen == gen end
-    if VON.enabled or SB.enabled or GI.enabled or WOU.enabled or HL.enabled then gyuStatus("Turn off the other Auto Boss toggles first"); return end
+    if VON.enabled or SB.enabled or GI.enabled or WOU.enabled or HL.enabled or DUO.enabled then gyuStatus("Turn off the other Auto Boss toggles first"); return end
     local boss = GYU.find()
     if boss then
         GYU.state = "fighting"; GYU.tries = 0
@@ -3869,6 +3888,162 @@ task.spawn(function()
 end)
 end
 
+end
+do
+-- ================= AUTO CRIMSON + RAGNA =================
+-- Summons whichever boss is missing, keeps farming both materials and pins the bosses on the farm spot.
+-- A boss the client cannot move (no network ownership / no damage) is attacked where it really is.
+local ISLAND = "Silver Island"
+local LIST = {
+    { name = "Crimson", item = "Gun Bullet", mob = "Armed Man" },
+    { name = "Ragna", item = "Silver Ingot", mob = "Dragon" },
+}
+local function status(m) if DUO.setStatus and m ~= DUO.lastMsg then DUO.lastMsg = m; DUO.setStatus(m) end end
+
+function DUO.reset()
+    for _, b in ipairs(LIST) do
+        b.model, b.pendingUntil, b.nextFire, b.tries, b.direct, b.home = nil, 0, 0, 0, false, nil
+    end
+    DUO.farmMob, DUO.fight, DUO.lastMsg, DUO.stopped = nil, nil, nil, false
+    DUO.spot, DUO.turn, DUO.turnCount = nil, 1, nil
+end
+DUO.reset()
+
+local function findBoss(b)
+    if b.model and isAliveModel(b.model) then return b.model end
+    b.model = nil
+    local root = getMobsRoot()
+    for _, o in ipairs(root and root:GetDescendants() or {}) do
+        if o.Name == b.name and o:IsA("Model") and isAliveModel(o) and getMobPart(o) then
+            b.model, b.home = o, getMobPart(o).CFrame
+            b.direct, b.hp, b.hpAt = false, nil, tick()
+            return o
+        end
+    end
+end
+
+local function owns(part)
+    if not isnetworkowner then return nil end -- unknown on this executor
+    local ok, res = pcall(isnetworkowner, part)
+    if ok then return res end
+end
+
+-- pin the bosses every physics frame
+local function pin()
+    if not DUO.enabled or raidFarmActive then return end
+    -- one anchor only: the farmed mob; between two mobs keep the last spot (never jump back in front of the player)
+    local farmPart = currentTarget and currentTarget.Name == DUO.farmMob and getMobPart(currentTarget)
+    if farmPart then DUO.spot = farmPart.Position end
+    for _, b in ipairs(LIST) do
+        local m = b.model
+        local part = m and m.Parent and getMobPart(m)
+        local hum = part and m:FindFirstChildOfClass("Humanoid")
+        if hum and hum.Health > 0 then
+            hum.WalkSpeed, hum.JumpPower, hum.JumpHeight = 0, 0, 0
+            part.AssemblyLinearVelocity, part.AssemblyAngularVelocity = Vector3.zero, Vector3.zero
+            if not b.direct and DUO.spot and owns(part) ~= false then
+                part.CFrame = CFrame.new(DUO.spot)
+                for _, p in ipairs(m:GetDescendants()) do
+                    if p:IsA("BasePart") then p.CanCollide = false end
+                end
+            end
+        end
+    end
+end
+table.insert(conns, RunService.Heartbeat:Connect(function() pcall(pin) end))
+table.insert(conns, RunService.Stepped:Connect(function() pcall(pin) end))
+
+local function summon(b)
+    local sys = ReplicatedStorage:FindFirstChild("System")
+    local remote = sys and sys:FindFirstChild("Summon1")
+    if not remote then status("Summon remote not found"); return end
+    local before = itemCount(b.item)
+    b.nextFire = tick() + 5 -- anti-spam
+    remote:FireServer(b.name)
+    local t = tick()
+    while DUO.enabled and tick() - t < 6 and not findBoss(b) and itemCount(b.item) >= before do task.wait(0.1) end
+    task.wait(1)
+    local used = before - itemCount(b.item)
+    if used > 1 then
+        DUO.stopped = true
+        status(("STOPPED summoning: %s consumed %d %s (expected 1)"):format(b.name, used, b.item))
+    elseif findBoss(b) or used == 1 then
+        b.tries, b.pendingUntil = 0, tick() + 20
+    else
+        b.tries += 1
+        if b.tries >= 3 then b.tries, b.nextFire = 0, tick() + 15 end
+    end
+end
+
+local function step()
+    -- 1) summon every boss that is missing and affordable
+    for _, b in ipairs(LIST) do
+        if findBoss(b) then
+            b.pendingUntil = 0
+        elseif not DUO.stopped and tick() >= b.pendingUntil and tick() >= b.nextFire and itemCount(b.item) >= 1 then
+            summon(b)
+        end
+    end
+    if not DUO.enabled then return end
+
+    -- 2) always farm, taking turns: switch after each drop; a missing boss's material comes first
+    local count = itemCount(LIST[DUO.turn].item)
+    if DUO.turnCount and count > DUO.turnCount then
+        DUO.turn = 3 - DUO.turn
+        count = itemCount(LIST[DUO.turn].item)
+    end
+    local pick = LIST[DUO.turn]
+    local other = LIST[3 - DUO.turn]
+    local function missing(b) return not b.model and itemCount(b.item) < 1 end
+    if missing(other) and not missing(pick) then
+        DUO.turn, pick, count = 3 - DUO.turn, other, itemCount(other.item)
+    end
+    DUO.turnCount = count
+    DUO.farmMob = pick.mob
+
+    -- 3) fall back to a direct fight when dragging does not work
+    local fight
+    local farming = currentTarget and currentTarget.Name == DUO.farmMob
+    for _, b in ipairs(LIST) do
+        local m = b.model
+        local part = m and getMobPart(m)
+        local hum = part and m:FindFirstChildOfClass("Humanoid")
+        if hum then
+            if not b.hp or hum.Health < b.hp or not (farming or b.direct) then b.hpAt = tick() end
+            b.hp = hum.Health
+            if not b.direct and tick() - b.hpAt > 8 then
+                b.direct = true
+                part.CFrame = b.home -- undo the client-only move once; stays direct until it dies
+            end
+            if b.direct and not fight then fight = m end
+        end
+    end
+    DUO.fight = fight
+
+    local char = LP.Character
+    local isl = char and char:GetAttribute("Island")
+    if not fight and type(isl) == "string" and isl ~= ISLAND and tick() - DUO.lastIslandTp > 5 then
+        DUO.lastIslandTp = tick()
+        goToIsland(ISLAND)
+    end
+
+    local parts = {}
+    for _, b in ipairs(LIST) do
+        parts[#parts + 1] = ("%s: %s (%s %d)"):format(b.name,
+            not b.model and "waiting" or b.direct and "direct fight" or "dragging", b.item, itemCount(b.item))
+    end
+    if not DUO.stopped then status(table.concat(parts, " | ") .. " | farming " .. DUO.farmMob) end
+end
+
+task.spawn(function()
+    while alive do
+        task.wait(0.2)
+        if DUO.enabled then
+            local ok, err = pcall(step)
+            if not ok then status("Error: " .. tostring(err)); task.wait(1) end
+        end
+    end
+end)
 end
 do
 -- ================= AUTO GRIMOIRES =================
