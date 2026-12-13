@@ -3916,7 +3916,7 @@ local function findBoss(b)
     for _, o in ipairs(root and root:GetDescendants() or {}) do
         if o.Name == b.name and o:IsA("Model") and isAliveModel(o) and getMobPart(o) then
             b.model, b.home = o, getMobPart(o).CFrame
-            b.direct, b.hp, b.hpAt = false, nil, tick()
+            b.direct, b.hp, b.hpAt, b.since, b.grabs = false, nil, tick(), tick(), 0
             return o
         end
     end
@@ -3931,6 +3931,7 @@ end
 -- pin the bosses every physics frame
 local function pin()
     if not DUO.enabled or raidFarmActive then return end
+    if sethiddenproperty then pcall(sethiddenproperty, LP, "SimulationRadius", 1e9) end
     -- one anchor only: the farmed mob; between two mobs keep the last spot (never jump back in front of the player)
     local farmPart = currentTarget and currentTarget.Name == DUO.farmMob and getMobPart(currentTarget)
     if farmPart then DUO.spot = farmPart.Position end
@@ -3943,9 +3944,14 @@ local function pin()
             part.AssemblyLinearVelocity, part.AssemblyAngularVelocity = Vector3.zero, Vector3.zero
             if not b.direct and DUO.spot and owns(part) ~= false then
                 part.CFrame = CFrame.new(DUO.spot)
-                for _, p in ipairs(m:GetDescendants()) do
-                    if p:IsA("BasePart") then p.CanCollide = false end
+                if b.ghost ~= m then
+                    b.ghost = m
+                    b.parts = {}
+                    for _, p in ipairs(m:GetDescendants()) do
+                        if p:IsA("BasePart") then table.insert(b.parts, p) end
+                    end
                 end
+                for _, p in ipairs(b.parts) do p.CanCollide = false end
             end
         end
     end
@@ -3998,6 +4004,19 @@ local function step()
     if missing(other) and not missing(pick) then
         DUO.turn, pick, count = 3 - DUO.turn, other, itemCount(other.item)
     end
+    -- no mob of this type alive (respawning): take the other type right away
+    local function hasMob(name)
+        local root = getMobsRoot()
+        local folder = root and root:FindFirstChild(ISLAND)
+        for _, m in ipairs(folder and folder:GetChildren() or {}) do
+            if m.Name == name and isAliveModel(m) then return true end
+        end
+        return false
+    end
+    local alt = LIST[3 - DUO.turn]
+    if not hasMob(pick.mob) and hasMob(alt.mob) then
+        DUO.turn, pick, count = 3 - DUO.turn, alt, itemCount(alt.item)
+    end
     DUO.turnCount = count
     DUO.farmMob = pick.mob
 
@@ -4011,9 +4030,21 @@ local function step()
         if hum then
             if not b.hp or hum.Health < b.hp or not (farming or b.direct) then b.hpAt = tick() end
             b.hp = hum.Health
-            if not b.direct and tick() - b.hpAt > 8 then
-                b.direct = true
-                part.CFrame = b.home -- undo the client-only move once; stays direct until it dies
+            local o = owns(part)
+            if not b.direct then
+                -- not ours (or no damage for 6s): go to the boss to grab it
+                if (farming and o == false and tick() - (b.since or 0) > 2) or tick() - b.hpAt > 6 then
+                    if o == nil and b.home then part.CFrame = b.home end -- undo a client-only move
+                    b.direct, b.since = true, tick()
+                    b.grabs = (b.grabs or 0) + 1
+                end
+            else
+                -- grabbed: drag it again. After 3 failed grabs keep fighting it for 20s before retrying
+                local wait = (b.grabs or 0) > 3 and 20 or (o == true and 1 or 5)
+                if o ~= false and tick() - b.since > wait then
+                    if wait == 20 then b.grabs = 0 end
+                    b.direct, b.since, b.hpAt = false, tick(), tick()
+                end
             end
             if b.direct and not fight then fight = m end
         end
@@ -4037,7 +4068,7 @@ end
 
 task.spawn(function()
     while alive do
-        task.wait(0.2)
+        task.wait(0.05)
         if DUO.enabled then
             local ok, err = pcall(step)
             if not ok then status("Error: " .. tostring(err)); task.wait(1) end
