@@ -2122,6 +2122,199 @@ if not IN_RAID_MAP then
 end
 
 -- Page: Auto ALL Raid (only in the raid map)
+-- ---------- Raid mob control: gather + corpse cleanup ----------
+do
+    local mobs, parts = {}, setmetatable({}, { __mode = "k" })
+    local lastScan = 0
+
+    -- remove corpses (client side) so they do not pile up and lag the game
+    local dying = setmetatable({}, { __mode = "k" })
+    local function removeCorpse(m)
+        if dying[m] then return end
+        dying[m] = true
+        task.delay(1, function() -- give the death time to reach the server first
+            local hum = m.Parent and m:FindFirstChildOfClass("Humanoid")
+            if hum and hum.Health <= 0 then
+                pcall(m.Destroy, m)
+            else
+                dying[m] = nil
+            end
+        end)
+    end
+
+    local function scan()
+        lastScan, mobs = tick(), {}
+        local npc = Workspace:FindFirstChild("NPC")
+        local roots = { getMobsRoot(), Workspace:FindFirstChild("Raid") }
+        if not roots[1] and not roots[2] then roots[1] = Workspace end
+        for _, root in pairs(roots) do
+            for _, m in ipairs(root:GetDescendants()) do
+                if m:IsA("Model") and m.Name ~= "Base" and isMobModel(m)
+                    and not Players:GetPlayerFromCharacter(m) and not (npc and m:IsDescendantOf(npc)) then
+                    local hum = m:FindFirstChildOfClass("Humanoid")
+                    if hum and hum.Health <= 0 then
+                        removeCorpse(m)
+                    elseif isAliveModel(m) and getMobPart(m) then
+                        mobs[#mobs + 1] = m
+                    end
+                end
+            end
+        end
+    end
+
+    local function step()
+        if not raidFarmActive then
+            return
+        end
+        if tick() - lastScan > 0.2 then scan() end
+        if sethiddenproperty then pcall(sethiddenproperty, LP, "SimulationRadius", 1e9) end
+
+        -- gather every mob on the current target
+        local target = currentTarget and isAliveModel(currentTarget) and getMobPart(currentTarget)
+        if not target then return end
+        local spot = target.Position
+        for _, m in ipairs(mobs) do
+            local part = m ~= currentTarget and m.Parent and getMobPart(m)
+            local owned = true
+            if part and isnetworkowner then
+                local ok, res = pcall(isnetworkowner, part)
+                if ok then owned = res end
+            end
+            if part and owned and isAliveModel(m) then
+                local list = parts[m]
+                if not list then
+                    list = {}
+                    for _, d in ipairs(m:GetDescendants()) do
+                        if d:IsA("BasePart") then list[#list + 1] = d end
+                    end
+                    parts[m] = list
+                end
+                for _, d in ipairs(list) do d.CanCollide = false end
+                part.CFrame = CFrame.new(spot)
+                part.AssemblyLinearVelocity, part.AssemblyAngularVelocity = Vector3.zero, Vector3.zero
+            end
+        end
+    end
+    table.insert(conns, RunService.Heartbeat:Connect(function() pcall(step) end))
+end
+
+-- ---------- Auto Open Raid Gate (normal map) ----------
+if not IN_RAID_MAP then
+    local GATES = { -- from the recorded log
+        ["Raid"] = { item = "Raid Ticket", part = "RaidPath", spot = Vector3.new(208.5, 18.6, 495.9), prompt = true },
+        ["Halloween"] = { item = "Halloween Ticket", part = "HalloweenRaidPart", spot = Vector3.new(176.5, 14.2, -1117.4), npc = "HalloweenRaidSummon" },
+        ["Castle"] = { item = "Castle Ticket", part = "TowerRaidPart", spot = Vector3.new(-3608, 13.9, 1201.4), npc = "TowerRaidSummon" },
+        ["Rush"] = { item = "Rush Ticket", part = "BossRushPart", npc = "BossRushNPC" },
+    }
+    local GATE = { enabled = false, selected = "Raid", fails = 0, gen = 0 }
+    local para
+    local function status(m) if para and m ~= GATE.msg then GATE.msg = m; para:SetContent(m) end end
+
+    local function findTool(name)
+        local char, bp = LP.Character, getBackpack()
+        return (char and char:FindFirstChild(name)) or (bp and bp:FindFirstChild(name))
+    end
+
+    local function busy()
+        return CONFIG.AutoFarm or CONFIG.AutoBoss or VON.enabled or SB.enabled or GI.enabled or WOU.enabled
+            or HL.enabled or GYU.enabled or DUO.enabled or GZ.enabled or GR.enabled
+    end
+
+    local function step()
+        local g, gen = GATES[GATE.selected], GATE.gen
+        local root, char = getMyRoot(), LP.Character
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        if not (g and root and hum and hum.Health > 0) then return end
+        if busy() then status("Turn off Auto Farm / Auto Boss first"); return end
+
+        -- gate already open: stand in it until the game teleports us
+        local gate = Workspace:FindFirstChild(g.part)
+        if gate then
+            GATE.fails = 0
+            holdCFrame = nil
+            if (root.Position - gate.Position).Magnitude > 5 then root.CFrame = CFrame.new(gate.Position + Vector3.new(0, 3, 0)) end
+            if firetouchinterest then pcall(firetouchinterest, root, gate, 0) end
+            status("Gate open - waiting to enter the raid")
+            return
+        end
+
+        local tool = findTool(g.item)
+        if not tool then
+            if itemCount(g.item) < 1 then status("Out of " .. g.item); return end
+            local remote = getInvRemote()
+            if not remote then status("Inventory remote not found"); return end
+            invokeTimeout(remote, 5, "Remove", g.item, 1)
+            task.wait(1)
+            tool = findTool(g.item)
+            if not tool then GATE.fails += 1; status("Could not take out " .. g.item); return end
+        end
+        if not GATE.enabled or gen ~= GATE.gen then return end
+
+        holdCFrame = nil
+        if g.spot then root.CFrame = CFrame.new(g.spot) end
+        task.wait(1)
+        if not GATE.enabled or gen ~= GATE.gen or Workspace:FindFirstChild(g.part) then return end
+        hum:EquipTool(tool)
+        task.wait(0.5)
+        if g.npc then -- Castle/Halloween/Rush: opened by clicking the summon NPC
+            local folder = Workspace:FindFirstChild("NPC")
+            local npc = folder and folder:FindFirstChild(g.npc)
+            local cd = npc and npc:FindFirstChildWhichIsA("ClickDetector", true)
+            if not (cd and fireclickdetector) then GATE.fails += 1; status("Summon NPC not available"); return end
+            root.CFrame = CFrame.new(npcPosition(npc) + Vector3.new(0, 3, 6))
+            task.wait(0.6)
+            if not GATE.enabled or gen ~= GATE.gen then return end
+            fireclickdetector(cd)
+        elseif g.prompt then
+            local npc = Workspace:FindFirstChild("NPC")
+            local summon = npc and npc:FindFirstChild("RaidSummon")
+            local prompt = summon and summon:FindFirstChildWhichIsA("ProximityPrompt", true)
+            if not (prompt and fireproximityprompt) then status("Summon Raid prompt not available"); return end
+            fireproximityprompt(prompt)
+        else
+            tool:Activate()
+        end
+        status("Opening " .. GATE.selected .. " gate...")
+        local t = os.clock()
+        while GATE.enabled and gen == GATE.gen and os.clock() - t < 8 do
+            if Workspace:FindFirstChild(g.part) then return end
+            task.wait(0.2)
+        end
+        GATE.fails += 1
+        status("Gate did not appear (" .. GATE.fails .. "/3)")
+    end
+
+    task.spawn(function()
+        while alive do
+            task.wait(0.5)
+            if GATE.enabled then
+                if GATE.fails >= 3 then
+                    status("Stopped after 3 failures - toggle off/on to retry")
+                else
+                    local ok, err = pcall(step)
+                    if not ok then GATE.fails += 1; status("Error: " .. tostring(err)) end
+                end
+            end
+        end
+    end)
+
+    local page = tabMain:CreatePage("Raid Gate")
+    local s1 = page:CreateSection("⚔️ Auto Open Raid Gate", "Left")
+    local s2 = page:CreateSection("📊 Status", "Right")
+    s1:Dropdown({Title = "Gate", Options = {"Raid", "Halloween", "Castle", "Rush"}, Value = "Raid", Callback = function(v)
+        if type(v) == "table" then v = v[1] end
+        if GATES[v] then GATE.selected, GATE.fails, GATE.gen = v, 0, GATE.gen + 1 end
+    end})
+    s1:Toggle({Title = "Auto Open Gate", Id = "GATE_ENABLED", Value = false, Callback = function(v)
+        GATE.enabled, GATE.fails, GATE.gen = v, 0, GATE.gen + 1
+        if v then -- keep Auto Store from putting the tickets back
+            for _, g in pairs(GATES) do STORE.skip[g.item] = true end
+        end
+        status(v and "ON" or "OFF")
+    end})
+    para = s2:Paragraph({Title = "Raid Gate", Content = "OFF"})
+end
+
 if IN_RAID_MAP then
     local page = tabMain:CreatePage("Auto ALL Raid")
     local s1 = page:CreateSection("⚔️ Auto ALL Raid", "Left")
