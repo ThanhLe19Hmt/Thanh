@@ -321,6 +321,7 @@ HL = { enabled = false, busy = false, selected = "Homelander", state = "idle", t
     spawnSeq = 0, spawnAtFire = 0, cooldownUntil = 0, pendingAt = 0, farmMob = nil, lastIslandTp = 0 } -- Auto Boss Homelander
 GYU = { enabled = false, busy = false, selected = "Gyutaro", state = "idle", tries = 0, beat = 0, gen = 0, runGen = 0,
     spawnSeq = 0, spawnAtFire = 0, cooldownUntil = 0, pendingAt = 0, farmMob = nil, lastIslandTp = 0 } -- Auto Boss Gyutaro
+GZ = { enabled = false, fight = nil, locked = false } -- Auto Godzilla + Kaiju Hatchling
 DUO = { enabled = false, farmMob = nil, fight = nil, locked = false, lastIslandTp = 0 } -- Auto Crimson + Ragna
 GR = { enabled = false, selected = "Wind Grimoire", farmMob = nil, lastIslandTp = 0, status = "OFF" } -- Auto Grimoires
 farmEngaged = false      -- true only while a live target mob exists and we are on it
@@ -715,7 +716,7 @@ end
 local function autoFarmStepInner()
     farmEngaged = false
     if VON.busy or SB.busy or GI.busy or WOU.busy or HL.busy or GYU.busy then return end -- summon sequence is moving the character
-    if not CONFIG.AutoFarm and not CONFIG.AutoBoss and not raidFarmActive and not VON.enabled and not SB.enabled and not GI.enabled and not WOU.enabled and not HL.enabled and not GYU.enabled and not DUO.enabled and not GR.enabled then bossLocked = false; return end
+    if not CONFIG.AutoFarm and not CONFIG.AutoBoss and not raidFarmActive and not VON.enabled and not SB.enabled and not GI.enabled and not WOU.enabled and not HL.enabled and not GYU.enabled and not DUO.enabled and not GZ.enabled and not GR.enabled then bossLocked = false; return end
 
     local wantBoss = CONFIG.AutoBoss and not raidFarmActive and #CONFIG.BossNames > 0
     local wantMob = CONFIG.AutoFarm or raidFarmActive
@@ -744,6 +745,10 @@ local function autoFarmStepInner()
 
     if GYU.enabled and GYU.farmMob and not raidFarmActive then
         wantMob = true; targetName = GYU.farmMob -- no Brother Head: farm Daki
+    end
+
+    if GZ.enabled and not raidFarmActive then
+        wantMob = true; targetName = "Kaiju Hatchling"
     end
 
     if DUO.enabled and DUO.farmMob and not raidFarmActive then
@@ -855,6 +860,16 @@ local function autoFarmStepInner()
         targetName = DUO.farmMob or targetName
     end
 
+    -- Godzilla (or a hatchling being grabbed)
+    local gzFight = GZ.enabled and not raidFarmActive and GZ.fight
+    if gzFight and isAliveModel(gzFight) then
+        bossLocked, GZ.locked = true, true
+        currentTarget, targetName = gzFight, gzFight.Name
+    elseif GZ.locked then
+        bossLocked, GZ.locked, currentTarget = false, false, nil
+        targetName = "Kaiju Hatchling"
+    end
+
     -- 2) boss has priority: pick one as soon as any selected boss is alive
     if not bossLocked and wantBoss then
         local n, m = pickRandomAliveBoss()
@@ -906,7 +921,7 @@ end
 function autoFarmStep()
     if VON.busy or SB.busy or GI.busy or WOU.busy or HL.busy or GYU.busy then return end
     autoFarmStepInner()
-    if not (CONFIG.AutoFarm or CONFIG.AutoBoss or raidFarmActive or VON.enabled or SB.enabled or GI.enabled or WOU.enabled or HL.enabled or GYU.enabled or DUO.enabled or GR.enabled) then
+    if not (CONFIG.AutoFarm or CONFIG.AutoBoss or raidFarmActive or VON.enabled or SB.enabled or GI.enabled or WOU.enabled or HL.enabled or GYU.enabled or DUO.enabled or GZ.enabled or GR.enabled) then
         holdCFrame = nil
         return
     end
@@ -950,7 +965,7 @@ end
 
 -- Skills only fire while a hack feature (currently Auto Farm) is running
 function isHackRunning()
-    return (CONFIG.AutoFarm or CONFIG.AutoBoss or raidFarmActive or VON.enabled or SB.enabled or GI.enabled or WOU.enabled or HL.enabled or GYU.enabled or DUO.enabled or GR.enabled) and farmEngaged
+    return (CONFIG.AutoFarm or CONFIG.AutoBoss or raidFarmActive or VON.enabled or SB.enabled or GI.enabled or WOU.enabled or HL.enabled or GYU.enabled or DUO.enabled or GZ.enabled or GR.enabled) and farmEngaged
 end
 
 end
@@ -1914,11 +1929,11 @@ if not IN_RAID_MAP then
     local s1 = page:CreateSection("👑 Boss Selection", "Left")
     local s2 = page:CreateSection("📊 Status", "Right")
 
-    s1:Dropdown({Title = "Select bosses", Options = {"Speed", "Doraemon", "Godzilla", "Rune User1", "Rune User2", "Rune User3", "Key Man", "Beast Warriors", "Cloud Pirate", "Akaza", "Itachi", "Clover Man", "Vergil", "Spaceship"}, Multi = true, Value = {}, Callback = function(selected)
+    s1:Dropdown({Title = "Select bosses", Options = {"Speed", "Doraemon", "Rune User1", "Rune User2", "Rune User3", "Key Man", "Beast Warriors", "Cloud Pirate", "Akaza", "Itachi", "Clover Man", "Vergil", "Spaceship"}, Multi = true, Value = {}, Callback = function(selected)
         if type(selected) ~= "table" then return end
         local copy = {}
         for _, name in ipairs(selected) do
-            if name == "Speed" or name == "Doraemon" or name == "Godzilla" or name == "Rune User1" or name == "Rune User2" or name == "Rune User3" or name == "Key Man" or name == "Beast Warriors" or name == "Cloud Pirate" or name == "Akaza" or name == "Itachi" or name == "Clover Man" or name == "Vergil" or name == "Spaceship" then table.insert(copy, name) end
+            if name == "Speed" or name == "Doraemon" or name == "Rune User1" or name == "Rune User2" or name == "Rune User3" or name == "Key Man" or name == "Beast Warriors" or name == "Cloud Pirate" or name == "Akaza" or name == "Itachi" or name == "Clover Man" or name == "Vergil" or name == "Spaceship" then table.insert(copy, name) end
         end
         CONFIG.BossNames = copy
         currentTarget = nil
@@ -1948,6 +1963,7 @@ if not IN_RAID_MAP then
         { label = "Homelander",   key = "HL" },
         { label = "Gyutaro",      key = "GYU" },
         { label = "Crimson + Ragna", key = "DUO" },
+        { label = "Godzilla",     key = "GZ" },
         { label = "Flashy Flash", key = "SB", sb = "Flashy Flash" },
         { label = "Sukuna",       key = "SB", sb = "Sukuna" },
         { label = "Aizen",        key = "SB", sb = "Aizen" },
@@ -2002,6 +2018,7 @@ if not IN_RAID_MAP then
         HL = genericImpl(HL),
         GYU = genericImpl(GYU, function() GYU.lastFire = 0 end),
         DUO = genericImpl(DUO, function() DUO.reset() end),
+        GZ = genericImpl(GZ, function() GZ.reset() end),
     }
 
     local bossSumPara
@@ -2048,7 +2065,7 @@ if not IN_RAID_MAP then
     VON.setStatus = function(m) VON.status = m; bossSetStatus(m) end
     SB.setStatus, GI.setStatus, WOU.setStatus, HL.setStatus, GYU.setStatus = bossSetStatus, bossSetStatus, bossSetStatus, bossSetStatus, bossSetStatus
 
-    DUO.setStatus = bossSetStatus
+    DUO.setStatus, GZ.setStatus = bossSetStatus, bossSetStatus
     -- used by the safety stops inside the features (BOSSAUTO.X.off(); setTog(BOSSAUTO.X.tog, false))
     local function bossAutoEntry(key, title, M)
         BOSSAUTO[key] = { title = title, tog = bossTog, isOn = function() return M.enabled end, off = function()
@@ -2064,6 +2081,7 @@ if not IN_RAID_MAP then
     bossAutoEntry("HL", "Auto Boss Homelander", HL)
     bossAutoEntry("GYU", "Auto Boss Gyutaro", GYU)
     bossAutoEntry("DUO", "Auto Crimson + Ragna", DUO)
+    bossAutoEntry("GZ", "Auto Godzilla", GZ)
     local BOSS_LIST = {"Speed", "Doraemon", "Rune User1", "Rune User2", "Rune User3", "Key Man", "Beast Warriors", "Cloud Pirate", "Akaza", "Itachi", "Clover Man", "Vergil", "Spaceship"}
     local bossStatusPara = s2:Paragraph({Title = "Boss spawn", Content = "Scanning..."})
     local BOSS_SET, lastSeen = {}, {}
@@ -2974,7 +2992,7 @@ end
 local function sbStep(gen)
     local function cur() return SB.enabled and SB.gen == gen end
     if not cur() then return end -- stop immediately when Auto Boss Summon is switched OFF
-    if VON.enabled or GI.enabled or WOU.enabled or HL.enabled or GYU.enabled or DUO.enabled then sbStatus("Turn off the other Auto Boss toggles first"); return end
+    if VON.enabled or GI.enabled or WOU.enabled or HL.enabled or GYU.enabled or DUO.enabled or GZ.enabled then sbStatus("Turn off the other Auto Boss toggles first"); return end
     local boss = SB.find()
     if boss then
         SB.state = "fighting"; SB.tries = 0
@@ -3195,7 +3213,7 @@ end
 
 local function giStep(gen)
     local function cur() return GI.enabled and GI.gen == gen end
-    if VON.enabled or SB.enabled or WOU.enabled or HL.enabled or GYU.enabled or DUO.enabled then giStatus("Turn off the other Auto Boss toggles first"); return end
+    if VON.enabled or SB.enabled or WOU.enabled or HL.enabled or GYU.enabled or DUO.enabled or GZ.enabled then giStatus("Turn off the other Auto Boss toggles first"); return end
     local boss = GI.find()
     if boss then
         GI.state = "fighting"; GI.tries = 0
@@ -3380,7 +3398,7 @@ end
 
 local function wouStep(gen)
     local function cur() return WOU.enabled and WOU.gen == gen end
-    if VON.enabled or SB.enabled or GI.enabled or HL.enabled or GYU.enabled or DUO.enabled then wouStatus("Turn off the other Auto Boss toggles first"); return end
+    if VON.enabled or SB.enabled or GI.enabled or HL.enabled or GYU.enabled or DUO.enabled or GZ.enabled then wouStatus("Turn off the other Auto Boss toggles first"); return end
     local boss = WOU.find()
     if boss then
         WOU.state = "fighting"; WOU.tries = 0
@@ -3568,7 +3586,7 @@ end
 
 local function hlStep(gen)
     local function cur() return HL.enabled and HL.gen == gen end
-    if VON.enabled or SB.enabled or GI.enabled or WOU.enabled or GYU.enabled or DUO.enabled then hlStatus("Turn off the other Auto Boss toggles first"); return end
+    if VON.enabled or SB.enabled or GI.enabled or WOU.enabled or GYU.enabled or DUO.enabled or GZ.enabled then hlStatus("Turn off the other Auto Boss toggles first"); return end
     local boss = HL.find()
     if boss then
         HL.state = "fighting"; HL.tries = 0
@@ -3755,7 +3773,7 @@ end
 
 local function gyuStep(gen)
     local function cur() return GYU.enabled and GYU.gen == gen end
-    if VON.enabled or SB.enabled or GI.enabled or WOU.enabled or HL.enabled or DUO.enabled then gyuStatus("Turn off the other Auto Boss toggles first"); return end
+    if VON.enabled or SB.enabled or GI.enabled or WOU.enabled or HL.enabled or DUO.enabled or GZ.enabled then gyuStatus("Turn off the other Auto Boss toggles first"); return end
     local boss = GYU.find()
     if boss then
         GYU.state = "fighting"; GYU.tries = 0
@@ -4073,6 +4091,120 @@ task.spawn(function()
             local ok, err = pcall(step)
             if not ok then status("Error: " .. tostring(err)); task.wait(1) end
         end
+    end
+end)
+end
+do
+-- ================= AUTO GODZILLA + KAIJU HATCHLING =================
+-- Farms Kaiju Hatchling and pulls all of them to one spot; sticks to Godzilla while it is alive.
+local MOB, ISLAND = "Kaiju Hatchling", "Kaiju Island"
+local boss, anchor, grab, grabUntil, lastScan, lastTp = nil, nil, nil, 0, 0, 0
+local mobs, visited, partsOf = {}, setmetatable({}, { __mode = "k" }), setmetatable({}, { __mode = "k" })
+
+function GZ.reset()
+    boss, anchor, grab, mobs, lastScan = nil, nil, nil, {}, 0
+    GZ.fight, GZ.lastMsg = nil, nil
+end
+
+local function owns(part)
+    if not isnetworkowner then return nil end
+    local ok, res = pcall(isnetworkowner, part)
+    if ok then return res end
+end
+
+local function noCollide(model)
+    local list = partsOf[model]
+    if not list then
+        list = {}
+        for _, p in ipairs(model:GetDescendants()) do
+            if p:IsA("BasePart") then list[#list + 1] = p end
+        end
+        partsOf[model] = list
+    end
+    for _, p in ipairs(list) do p.CanCollide = false end
+end
+
+local function scan()
+    lastScan, mobs, boss = tick(), {}, nil
+    local root = getMobsRoot()
+    for _, m in ipairs(root and root:GetDescendants() or {}) do
+        if (m.Name == MOB or m.Name == "Godzilla") and m:IsA("Model") and isAliveModel(m) and getMobPart(m) then
+            if m.Name == MOB then mobs[#mobs + 1] = m else boss = m end
+        end
+    end
+end
+
+local function physics()
+    if not GZ.enabled or raidFarmActive then return end
+    if sethiddenproperty then pcall(sethiddenproperty, LP, "SimulationRadius", 1e9) end
+    -- the giant body pushed the character away from the target, so skills never fired: no collisions
+    if LP.Character then noCollide(LP.Character) end
+    local bossPart = boss and boss.Parent and getMobPart(boss)
+    if bossPart then noCollide(boss) end
+    local spot = bossPart and bossPart.Position or anchor
+    if not spot then return end
+    for _, m in ipairs(mobs) do
+        local part = m.Parent and m ~= grab and getMobPart(m)
+        if part and isAliveModel(m) and (part.Position - spot).Magnitude < 500 and owns(part) ~= false then
+            noCollide(m)
+            part.CFrame = CFrame.new(spot)
+            part.AssemblyLinearVelocity, part.AssemblyAngularVelocity = Vector3.zero, Vector3.zero
+            m:FindFirstChildOfClass("Humanoid").WalkSpeed = 0
+        end
+    end
+end
+table.insert(conns, RunService.Stepped:Connect(function() pcall(physics) end))
+table.insert(conns, RunService.Heartbeat:Connect(function() pcall(physics) end))
+
+local function step()
+    if tick() - lastScan > 0.2 or (boss and not isAliveModel(boss)) then scan() end
+
+    -- gather spot (no boss): kept fixed until the group there is dead
+    if anchor then
+        local near = false
+        for _, m in ipairs(mobs) do
+            local part = m.Parent and getMobPart(m)
+            if part and (part.Position - anchor).Magnitude < 25 then near = true; break end
+        end
+        if not near then anchor = nil end
+    end
+    if not anchor and currentTarget and currentTarget.Name == MOB and isAliveModel(currentTarget) then
+        local part = getMobPart(currentTarget)
+        anchor = part and part.Position
+    end
+
+    -- a hatchling we do not own cannot be pulled: visit it for a moment, then pull it in
+    if boss then
+        grab = nil
+    else
+        if grab and (tick() > grabUntil or not isAliveModel(grab)) then grab = nil end
+        if not grab and isnetworkowner and anchor then
+            for _, m in ipairs(mobs) do
+                local part = m.Parent and getMobPart(m)
+                if part and owns(part) == false and tick() - (visited[m] or 0) > 8 then
+                    grab, grabUntil, visited[m] = m, tick() + 0.7, tick()
+                    break
+                end
+            end
+        end
+    end
+    GZ.fight = boss or grab
+
+    local char = LP.Character
+    local isl = char and char:GetAttribute("Island")
+    if not boss and #mobs == 0 and type(isl) == "string" and isl ~= ISLAND and tick() - lastTp > 5 then
+        lastTp = tick()
+        goToIsland(ISLAND)
+    end
+
+    local msg = (boss and "Godzilla + " or "Farming ") .. #mobs .. " " .. MOB
+    if GZ.setStatus and msg ~= GZ.lastMsg then GZ.lastMsg = msg; GZ.setStatus(msg) end
+end
+
+task.spawn(function()
+    while alive do
+        task.wait(0.05)
+        if GZ.enabled then pcall(step) end
     end
 end)
 end
@@ -4512,7 +4644,7 @@ task.spawn(function()
 
         -- only cast once we are standing on the target (otherwise the skill whiffs)
         local tp = currentTarget and currentTarget.Parent and getMobPart(currentTarget)
-        if not tp or (tp.Position - hrp.Position).Magnitude > (tonumber(CONFIG.FarmDistance) or 6) + 15 then
+        if not tp or (tp.Position - hrp.Position).Magnitude > (tonumber(CONFIG.FarmDistance) or 6) + (GZ.enabled and 150 or 15) then
             dbg("Waiting: not on the target yet")
             continue
         end
