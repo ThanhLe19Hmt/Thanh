@@ -1,80 +1,49 @@
--- ============================================
--- AUTO LOADER (MULTI-MAP)
--- ============================================
+-- AUTO LOADER (MULTI-MAP): mỗi game chỉ cần 1 Place ID bất kỳ
+local BASE = "https://raw.githubusercontent.com/ThanhLe19Hmt/Thanh/refs/heads/main/ScriptALL/"
 
--- ⚠️ KHAI BÁO PLACE ID
-local PLACEID_RockFruit_SEA1 = 119091355492870
-local PLACEID_RockFruit_SEA2 = 132854526011923
-local PLACEID_RockFruit_MOON = 82878101790702
+local GAMES = {
+    -- { tên, file, Place ID... }
+    { "Rock Fruit",         "Rock%20Fruit.lua",           119091355492870, 132854526011923, 82878101790702 },
+    { "Survive Your Ideas", "Survive%20Your%20Ideas.lua", 77900175935766, 109001332046330 },
+    { "Jood Piece",         "Jood%20Piece.lua",           117676969731858 },
+    { "Arise Crossover",    "Arise%20Crossover.lua",      87039211657390, 128336380114944 },
+}
 
-local PLACEID_SYI_1 = 77900175935766
-local PLACEID_SYI_2 = 109001332046330
+local HttpService = game:GetService("HttpService")
 
-local PLACEID_JOODPIECE = 117676969731858
-
-local PLACEID_ARISE_MAIN = 87039211657390      -- Arise Crossover (map chính)
-local PLACEID_ARISE_DUNGEON = 128336380114944  -- Arise Dungeon (Dark Dungeon)
-
--- ⚠️ KHAI BÁO URL
-local URL_RockFruitSea1and2andMoon = "https://raw.githubusercontent.com/ThanhLe19Hmt/Thanh/refs/heads/main/ScriptALL/Rock%20Fruit.lua"
-local URL_SYI  = "https://raw.githubusercontent.com/ThanhLe19Hmt/Thanh/refs/heads/main/ScriptALL/Survive%20Your%20Ideas.lua"
-local URL_JOODPIECE  = "https://raw.githubusercontent.com/ThanhLe19Hmt/Thanh/refs/heads/main/ScriptALL/Jood%20Piece.lua"
-local URL_ARISE  = "https://raw.githubusercontent.com/ThanhLe19Hmt/Thanh/refs/heads/main/ScriptALL/Arise%20Crossover.lua"
-
-local placeId = game.PlaceId
-
--- Hàm tải và chạy script
-local function LoadScript(url, mapName)
-    print("[LOADER] Đang tải script cho: " .. mapName .. "...")
-    
-    local success, source = pcall(function()
-        return game:HttpGet(url)
+-- Đổi Place ID -> Game ID (universe)
+local function universeOf(placeId)
+    local ok, id = pcall(function()
+        local body = game:HttpGet("https://apis.roblox.com/universes/v1/places/" .. placeId .. "/universe")
+        return HttpService:JSONDecode(body).universeId
     end)
-
-    if not success or not source or source == "" then
-        warn("[LOADER] Không thể tải script từ: " .. url)
-        return false
-    end
-
-    local execSuccess, execErr = pcall(function()
-        local func, compileErr = loadstring(source)
-        if not func then
-            error("Compile error: " .. tostring(compileErr))
-        end
-        func()
-    end)
-
-    if not execSuccess then
-        warn("[LOADER] Lỗi khi chạy script: " .. tostring(execErr))
-        return false
-    end
-    
-    print("[LOADER] Tải thành công: " .. mapName)
-    return true
+    return ok and id or nil
 end
 
--- Kiểm tra Place ID và tải script tương ứng
-if placeId == PLACEID_RockFruit_SEA1 then
-    LoadScript(URL_RockFruitSea1and2andMoon, "Sea 1")
-    
-elseif placeId == PLACEID_RockFruit_SEA2 then
-    LoadScript(URL_RockFruitSea1and2andMoon, "Sea 2")
-    
-elseif placeId == PLACEID_RockFruit_MOON then
-    LoadScript(URL_RockFruitSea1and2andMoon, "Moon")
-    
-elseif placeId == PLACEID_SYI_1 or placeId == PLACEID_SYI_2 then
-    LoadScript(URL_SYI, "Survive Your Ideas")
-	
-elseif placeId == PLACEID_JOODPIECE then
-    LoadScript(URL_JOODPIECE, "Jood Piece")
+local function findGame()
+    -- 1) Trùng Place ID: khỏi gọi mạng
+    for _, g in ipairs(GAMES) do
+        if table.find(g, game.PlaceId) then return g end
+    end
+    -- 2) Map raid/dungeon/sea mới: so Game ID
+    for _, g in ipairs(GAMES) do
+        if universeOf(g[3]) == game.GameId then return g end
+    end
+end
 
-elseif placeId == PLACEID_ARISE_MAIN then
-    LoadScript(URL_ARISE, "Arise Crossover")
+local g = findGame()
+if not g then
+    warn("[LOADER] Game chưa hỗ trợ. Place ID: " .. game.PlaceId)
+    return
+end
 
-elseif placeId == PLACEID_ARISE_DUNGEON then
-    LoadScript(URL_ARISE, "Arise Crossover (Dark Dungeon)")
-    
+local ok, err = pcall(function()
+    local func, compileErr = loadstring(game:HttpGet(BASE .. g[2]))
+    assert(func, compileErr)
+    func()
+end)
+if ok then
+    print("[LOADER] Tải thành công: " .. g[1])
 else
-    print("[LOADER] Game này không nằm trong danh sách hỗ trợ. (Place ID: " .. placeId .. ")")
+    warn("[LOADER] Lỗi " .. g[1] .. ": " .. tostring(err))
 end
