@@ -16,12 +16,11 @@ local Library = loadstring(game:HttpGet("https://raw.githubusercontent.com/Thanh
 
 -- order Z, X, C, V, F (latest log confirms Z = 1)
 local SKILL_ORDER = { "Z", "X", "C", "V", "F" }
-local S = { alive = true, farm = false, skills = { Z = true, X = true, C = true, V = true, F = true }, distance = 6, method = "Above", weapon = "Combat", autoSpawn = true, speed = 250, traveling = false, autoStat = false, stats = { Melee = true }, statAmount = 1, weakest = false }
+local S = { alive = true, farm = false, skills = { Z = true, X = true, C = true, V = true, F = true }, distance = 6, method = "Above", weapon = "Combat", autoSpawn = true, speed = 250, traveling = false, autoStat = false, stats = { Melee = true }, statAmount = 1 }
 local target, status = nil, "Off"
 local learnTried = {} -- weapons already tried for animation learning during this farm session
 local lastSpot = {} -- mob positions seen before, to return and wait for respawn
 local spawnPoints = {} -- Set Spawn points (ProximityPrompt) seen before, saved to file
-local mobHP = {} -- mob base name -> Humanoid.MaxHealth seen in game (saved to file, used to pick the weakest quest)
 local mobSpot = {} -- mob name -> position seen before (saved to file, remembers unloaded islands too)
 
 local function character()
@@ -117,7 +116,7 @@ local npcCache = {}
 
 local function saveCache()
     if not writefile then return end
-    local out = { npc = {}, spot = {}, mob = {}, spawn = {}, hp = mobHP, cur = S.curSpawn }
+    local out = { npc = {}, spot = {}, mob = {}, spawn = {}, cur = S.curSpawn }
     for k, q in pairs(npcCache) do
         out.npc[k] = { low = q.low, high = q.high, cf = q.cf and { q.cf:GetComponents() } or nil }
     end
@@ -138,7 +137,6 @@ pcall(function()
     for k, p in pairs(d.spot or {}) do lastSpot[k] = Vector3.new(p[1], p[2], p[3]) end
     for k, p in pairs(d.mob or {}) do mobSpot[k] = Vector3.new(p[1], p[2], p[3]) end
     for k, sp in pairs(d.spawn or {}) do spawnPoints[k] = { key = k, cf = CFrame.new(table.unpack(sp.cf)) } end
-    for k, v in pairs(d.hp or {}) do if type(v) == "number" then mobHP[k] = v end end
     S.curSpawn = d.cur
 end)
 
@@ -194,25 +192,7 @@ local function refreshArrow(level)
     end
 end
 
--- learn each mob type's max HP from live mobs (throttled)
-local lastHPScan = 0
-local function recordHP()
-    if os.clock() - lastHPScan < 2 then return end
-    lastHPScan = os.clock()
-    local folder = workspace:FindFirstChild("NPCs")
-    local dirty = false
-    for _, m in ipairs(folder and folder:GetChildren() or {}) do
-        local hum = m:FindFirstChildOfClass("Humanoid")
-        if hum and hum.MaxHealth > 0 then
-            local base = m.Name:gsub("%d+$", ""):lower()
-            if base ~= "trainingdummy" and mobHP[base] ~= hum.MaxHealth then mobHP[base] = hum.MaxHealth; dirty = true end
-        end
-    end
-    if dirty then task.defer(saveCache) end
-end
-
 local function findQuestNPC()
-    recordHP()
     local folder = workspace:FindFirstChild("ServiceNPCs")
     local changed = false
     for _, npc in ipairs(folder and folder:GetChildren() or {}) do
@@ -226,17 +206,8 @@ local function findQuestNPC()
     local data = LP:FindFirstChild("Data")
     local level = data and data:FindFirstChild("Level") and data.Level.Value or 0
     local best
-    if S.weakest then -- among unlocked quests, pick the one whose mob has the lowest known max HP
-        local bestHP
-        for _, q in pairs(QuestList) do
-            local hp = q.mob and mobHP[q.mob:lower()]
-            if level >= q.low and hp and q.cf and (not bestHP or hp < bestHP or (hp == bestHP and q.low > best.low)) then best, bestHP = q, hp end
-        end
-    end
-    if not best then -- highest unlocked quest (default, or no HP data yet)
-        for _, q in pairs(QuestList) do
-            if level >= q.low and (not best or q.low > best.low) then best = q end
-        end
+    for _, q in pairs(QuestList) do -- highest unlocked quest
+        if level >= q.low and (not best or q.low > best.low) then best = q end
     end
     return best, level
 end
@@ -566,7 +537,6 @@ Setting:Dropdown({ Title = "Position", Id = "Method", Options = { "Above", "Behi
 Setting:Slider({ Title = "Distance", Id = "Distance", Min = 2, Max = 15, Value = 6, Callback = function(v) S.distance = v end })
 
 Utility:Toggle({ Title = "Auto Set Spawn", Id = "AutoSpawn", Value = true, Callback = function(v) S.autoSpawn = v end })
-Utility:Toggle({ Title = "Weakest Quest", Id = "WeakestQuest", Value = false, Callback = function(v) S.weakest = v end })
 
 -- Auto Haki: HakiRemote("Toggle") flips on/off, so only fire when the arms have no Haki effect
 do
@@ -1113,16 +1083,8 @@ local function step()
     end
     -- enough level for a higher NPC: abandon the old quest to take the new one
     if title and npc and S.questNPC ~= npc.name then
-        local cur
-        if S.weakest then -- weakest-HP mode: keep an in-progress quest that is still valid for our level
-            for _, q in pairs(QuestList) do
-                if q.title == title and level >= q.low then cur = q; break end
-            end
-        end
         if title == npc.title then
             S.questNPC = npc.name -- already on the correct quest
-        elseif cur then
-            S.questNPC = cur.name
         else
             status = "Switching to new quest: " .. npc.name
             target = nil
@@ -1170,7 +1132,7 @@ local function step()
         return
     end
     local data = LP:FindFirstChild("Data")
-    if npc and data and not S.weakest and data.Level.Value > npc.high then
+    if npc and data and data.Level.Value > npc.high then
         status = status .. "\nOutleveled this quest, next island unknown"
     end
     attackTarget()
