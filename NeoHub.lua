@@ -1249,6 +1249,30 @@ function NeoHub:CreateWindow(cfg)
 			make("UIGridLayout", { CellSize = o.Columns == 1 and UDim2.new(1, -6, 0, 32) or UDim2.new(0.5, -6, 0, 32), CellPadding = UDim2.fromOffset(6, 6), SortOrder = Enum.SortOrder.LayoutOrder, Parent = grid })
 
 			local btns, items = {}, {}
+			local cols = o.Columns == 1 and 1 or 2
+			local limitRows = math.max(1, math.ceil((tonumber(o.Limit) or 2 * cols) / cols))
+			local expanded, rowsN, gTw = false, 0, nil
+			local arrow = make("TextLabel", { Text = "›", Font = Enum.Font.GothamBold, TextSize = 18, Rotation = 90, Visible = false, Size = UDim2.new(1, 0, 0, 18), LayoutOrder = 1, Parent = nil })
+			tint(arrow, "TextColor3")
+			local tog = make("TextButton", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 20), LayoutOrder = 3, Visible = false, Parent = holder })
+			arrow.Size, arrow.Position, arrow.LayoutOrder, arrow.Parent = UDim2.fromScale(1, 1), UDim2.new(), 1, tog
+			local function applyGrid(animate)
+				local shown = expanded and math.min(rowsN, 6) or math.min(rowsN, limitRows)
+				local h = math.max(shown * 38 - 6, 0)
+				if gTw then gTw:Cancel() gTw = nil end
+				grid.ScrollingEnabled = expanded
+				if not expanded then grid.CanvasPosition = Vector2.zero end
+				local more = rowsN > limitRows
+				tog.Visible = more
+				if animate then
+					gTw = tw(grid, MED, { Size = UDim2.new(1, 0, 0, h) })
+					tw(arrow, MED, { Rotation = expanded and -90 or 90 })
+				else
+					grid.Size = UDim2.new(1, 0, 0, h)
+					arrow.Rotation = expanded and -90 or 90
+				end
+			end
+			bind(tog.MouseButton1Click, function() expanded = not expanded applyGrid(true) end)
 			local function paint(i)
 				local b, it = btns[i], items[i]
 				b.Text = (it.On and "✓ " or "") .. it.Text
@@ -1271,9 +1295,9 @@ function NeoHub:CreateWindow(cfg)
 						paint(i)
 					end
 					for i = #items + 1, #btns do btns[i].Visible = false end
-					local rows = math.ceil(#items / (o.Columns == 1 and 1 or 2))
-					grid.Visible = rows > 0
-					grid.Size = UDim2.new(1, 0, 0, math.max(math.min(rows, 5) * 38 - 6, 0))
+					rowsN = math.ceil(#items / cols)
+					grid.Visible = rowsN > 0
+					applyGrid(false)
 				end,
 				Top = function() grid.CanvasPosition = Vector2.zero end,
 				SetButton = function(_, text) if pick then pick.Text = text end end,
@@ -1387,15 +1411,26 @@ function NeoHub:CreateWindow(cfg)
 				top = 28
 				tint(make("TextLabel", { Text = o.Title, Font = Enum.Font.GothamBold, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(12, 8), Size = UDim2.new(1, -24, 0, 16), Parent = f }), "TextColor3")
 			end
-			local holder = make("Frame", { BackgroundTransparency = 1, Position = UDim2.fromOffset(12, top), Size = UDim2.new(1, -24, 0, 14), Parent = f })
+			local holder = make("Frame", { BackgroundTransparency = 1, ClipsDescendants = true, Position = UDim2.fromOffset(12, top), Size = UDim2.new(1, -24, 0, 14), Parent = f })
 			local rows, curText = {}, tostring(o.Text or "")
+			local limit = math.max(1, tonumber(o.Limit or o.MaxLines) or 2)
+			local expanded, lastW, running = false, 0, {}
 			local TextService = game:GetService("TextService")
-			local function layout()
+			local arrow = make("TextLabel", { Text = "›", Font = Enum.Font.GothamBold, TextSize = 18, Rotation = 90, Size = UDim2.new(1, 0, 0, 18), Position = UDim2.new(0, 0, 1, -20), Visible = false, Parent = f })
+			tint(arrow, "TextColor3")
+			local hit = make("TextButton", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 22), Position = UDim2.new(0, 0, 1, -22), Visible = false, ZIndex = 3, Parent = f })
+			local function go(obj, p, animate)
+				local old = running[obj]
+				if old then old:Cancel() running[obj] = nil end
+				if animate then running[obj] = tw(obj, MED, p) else for k, v in pairs(p) do obj[k] = v end end
+			end
+			local function layout(animate)
+				lastW = f.AbsoluteSize.X
 				local w = math.max(f.AbsoluteSize.X - 24, 120)
 				local lines = {}
 				for line in (curText:gsub("\r", "") .. "\n"):gmatch("(.-)\n") do lines[#lines + 1] = line end
 				if #lines == 0 then lines[1] = "" end
-				local y = 0
+				local y, cy = 0, 0
 				for i, line in ipairs(lines) do
 					local r = rows[i]
 					if not r then
@@ -1409,15 +1444,22 @@ function NeoHub:CreateWindow(cfg)
 					r.Position = UDim2.fromOffset(0, y)
 					r.Size = UDim2.new(1, 0, 0, h)
 					y = y + h + 1
+					if i == math.min(limit, #lines) then cy = y end
 				end
 				for i = #lines + 1, #rows do rows[i].Visible = false end
-				y = math.max(y - 1, 14)
-				holder.Size = UDim2.new(1, -24, 0, y)
-				f.Size = UDim2.new(1, 0, 0, top + y + 10)
+				y, cy = math.max(y - 1, 14), math.max(cy - 1, 14)
+				local more = #lines > limit
+				hit.Visible, arrow.Visible = more, more
+				local showY = (more and not expanded) and cy or y
+				local extra = more and 20 or 0
+				go(holder, { Size = UDim2.new(1, -24, 0, showY) }, animate)
+				go(f, { Size = UDim2.new(1, 0, 0, top + showY + 10 + extra) }, animate)
+				go(arrow, { Rotation = expanded and -90 or 90 }, animate)
 			end
-			bind(f:GetPropertyChangedSignal("AbsoluteSize"), layout)
-			layout()
-			return { Frame = f, Body = holder, Set = function(_, txt) curText = tostring(txt); layout() end }
+			bind(hit.MouseButton1Click, function() expanded = not expanded layout(true) end)
+			bind(f:GetPropertyChangedSignal("AbsoluteSize"), function() if math.abs(f.AbsoluteSize.X - lastW) > 0.5 then layout(false) end end)
+			layout(false)
+			return { Frame = f, Body = holder, Set = function(_, txt) curText = tostring(txt); layout(false) end, Expand = function(_, v) expanded = v and true or false layout(true) end }
 		end
 
 		function Tab:AddKeybind(o)
@@ -1505,13 +1547,13 @@ function NeoHub:CreateWindow(cfg)
 			closeHelp()
 			if curSub then
 				curSub.page.Visible = false
-				tw(curSub.btn, FAST, { BackgroundColor3 = T.Btn, TextColor3 = ctext(T.Sub, T.Btn) })
+				tw(curSub.btn, FAST, { TextColor3 = T.Sub })
 			end
 			curSub = sb
 			sb.page.Position = UDim2.fromOffset(0, 40)
 			sb.page.Visible = true
 			tw(sb.page, MED, { Position = UDim2.fromOffset(0, 36) })
-			tw(sb.btn, FAST, { BackgroundColor3 = T.Accent, TextColor3 = onColor(T.Accent) })
+			tw(sb.btn, FAST, { TextColor3 = T.Accent })
 		end
 
 		function Tab:CreateSubTab(subName)
@@ -1520,8 +1562,7 @@ function NeoHub:CreateWindow(cfg)
 				subBar = make("ScrollingFrame", { Size = UDim2.new(1, 0, 0, 30), BackgroundTransparency = 1, ScrollBarThickness = 0, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.X, ScrollingDirection = Enum.ScrollingDirection.X, Parent = root })
 				make("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder, Parent = subBar })
 			end
-			local sbtn = make("TextButton", { Text = subName, Font = Enum.Font.GothamBold, TextSize = 12, TextColor3 = T.Sub, BackgroundColor3 = T.Btn, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.new(0, 0, 1, 0), LayoutOrder = orderOf(data["__sub:" .. name], subName, #t.subs), Parent = subBar })
-			corner(sbtn, 8)
+			local sbtn = make("TextButton", { Text = subName, Font = Enum.Font.GothamBold, TextSize = 12, TextColor3 = T.Sub, BackgroundTransparency = 1, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.new(0, 0, 1, 0), LayoutOrder = orderOf(data["__sub:" .. name], subName, #t.subs), Parent = subBar })
 			make("UIPadding", { PaddingLeft = UDim.new(0, 14), PaddingRight = UDim.new(0, 14), Parent = sbtn })
 			local spage = make("ScrollingFrame", { Position = UDim2.fromOffset(0, 36), Size = UDim2.new(1, 0, 1, -36), BackgroundTransparency = 1, ScrollBarThickness = 2, ScrollBarImageColor3 = T.Accent, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, Visible = false, Parent = root })
 			tint(spage, "ScrollBarImageColor3")
@@ -1532,12 +1573,7 @@ function NeoHub:CreateWindow(cfg)
 			t.subs[#t.subs + 1] = sb
 			searchIndex[#searchIndex + 1] = { name = subName, path = "Mục con · " .. name, tab = t, sub = sb }
 			themed(function(a)
-				if curSub == sb then
-					sbtn.BackgroundColor3 = a
-					smooth(sbtn, "TextColor3", onColor(a))
-				else
-					smooth(sbtn, "TextColor3", ctext(T.Sub, T.Btn))
-				end
+				smooth(sbtn, "TextColor3", curSub == sb and a or T.Sub)
 			end)
 			bind(sbtn.MouseButton1Click, function() if not sb.suppress then selectSub(sb) end end)
 			enableReorder(sb, t.subs, false, function()
@@ -1546,8 +1582,8 @@ function NeoHub:CreateWindow(cfg)
 				data["__sub:" .. name] = names
 				queueSave()
 			end)
-			bind(sbtn.MouseEnter, function() if curSub ~= sb then tw(sbtn, FAST, { BackgroundColor3 = T.BtnH }) end end)
-			bind(sbtn.MouseLeave, function() if curSub ~= sb then tw(sbtn, FAST, { BackgroundColor3 = T.Btn }) end end)
+			bind(sbtn.MouseEnter, function() if curSub ~= sb then tw(sbtn, FAST, { TextColor3 = T.Text }) end end)
+			bind(sbtn.MouseLeave, function() if curSub ~= sb then tw(sbtn, FAST, { TextColor3 = T.Sub }) end end)
 			if not curSub then selectSub(sb) end
 
 			local prefix = name .. ">" .. subName
