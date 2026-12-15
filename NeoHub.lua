@@ -424,7 +424,7 @@ function NeoHub:CreateWindow(cfg)
 	corner(footAv, 17)
 	stroke(footAv, T.Hover, 1, 0)
 	make("TextLabel", { Text = plr.DisplayName, Font = Enum.Font.GothamBold, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Position = UDim2.fromOffset(48, 8), Size = UDim2.new(1, -54, 0, 16), Parent = foot })
-	tint(make("TextLabel", { Text = mapName, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Position = UDim2.fromOffset(48, 25), Size = UDim2.new(1, -54, 0, 14), Parent = foot }), "TextColor3")
+	make("TextLabel", { TextColor3 = T.Sub, Text = mapName, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Position = UDim2.fromOffset(48, 25), Size = UDim2.new(1, -54, 0, 14), Parent = foot })
 
 	local grip = make("TextButton", { Text = "◢", TextSize = 16, BackgroundTransparency = 1, Size = UDim2.fromOffset(24, 24), Position = UDim2.new(1, -24, 1, -24), ZIndex = 10, Parent = main })
 	tint(grip, "TextColor3")
@@ -860,8 +860,7 @@ function NeoHub:CreateWindow(cfg)
 		corner(btn, 8)
 		make("UIPadding", { PaddingLeft = UDim.new(0, 14), Parent = btn })
 		local ind = make("Frame", { Size = UDim2.fromOffset(2, 0), AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, -14, 0.5, 0), BackgroundColor3 = T.Accent, Parent = btn })
-		corner(ind, 2)
-		tint(ind, "BackgroundColor3")
+		ind.Visible = false
 
 		local root = make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false, Parent = content })
 		local page = make("ScrollingFrame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ScrollBarThickness = 2, ScrollBarImageColor3 = T.Accent, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, Parent = root })
@@ -923,13 +922,17 @@ function NeoHub:CreateWindow(cfg)
 			bind(hit.MouseEnter, function() tw(f, FAST, { BackgroundColor3 = T.Hover }) end)
 			bind(hit.MouseLeave, function() tw(f, FAST, { BackgroundColor3 = T.Item }) end)
 		end
+		local function noEmoji(x)
+			x = tostring(x):gsub("[\240-\244][\128-\191]+", ""):gsub("\239\184\143", ""):gsub("^%s+", "")
+			return x
+		end
 		local function label(parentF, txt, w)
-			return make("TextLabel", { Text = txt, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(12, 0), Size = UDim2.new(1, -(w or 24), 0, 38), TextTruncate = Enum.TextTruncate.AtEnd, Parent = parentF })
+			return make("TextLabel", { Text = noEmoji(txt), TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(12, 0), Size = UDim2.new(1, -(w or 24), 0, 38), TextTruncate = Enum.TextTruncate.AtEnd, Parent = parentF })
 		end
 		local function flagOf(o) return o.Flag or (curPrefix .. ":" .. tostring(o.Name or "?")) end
 
 		function Tab:AddSection(txt)
-			local l = make("TextLabel", { Text = txt, Font = Enum.Font.GothamMedium, TextSize = 12, TextColor3 = T.Sub, TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.new(1, 0, 0, 22), Parent = curPage })
+			local l = make("TextLabel", { Text = noEmoji(txt), Font = Enum.Font.GothamMedium, TextSize = 12, TextColor3 = T.Sub, TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.new(1, 0, 0, 22), Parent = curPage })
 			make("UIPadding", { PaddingLeft = UDim.new(0, 4), Parent = l })
 		end
 
@@ -944,7 +947,7 @@ function NeoHub:CreateWindow(cfg)
 		function Tab:AddButton(o)
 			local f = item(38, o.Name or "Button", o)
 			label(f, o.Name or "Button")
-			tint(make("TextLabel", { Text = "›", TextSize = 20, Position = UDim2.new(1, -28, 0, 0), Size = UDim2.fromOffset(20, 38), Parent = f }), "TextColor3")
+			make("TextLabel", { TextColor3 = T.Sub, Text = "›", TextSize = 20, Position = UDim2.new(1, -28, 0, 0), Size = UDim2.fromOffset(20, 38), Parent = f })
 			local hit = make("TextButton", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Parent = f })
 			hoverFx(f, hit)
 			bind(hit.MouseButton1Click, function()
@@ -1037,7 +1040,7 @@ function NeoHub:CreateWindow(cfg)
 			local f = item(54, o.Name or "Slider", o)
 			label(f, o.Name or "Slider", 90).Size = UDim2.new(1, -90, 0, 30)
 			local vl = make("TextLabel", { Text = tostring(val), Font = Enum.Font.GothamBold, TextXAlignment = Enum.TextXAlignment.Right, Position = UDim2.new(1, -72, 0, 0), Size = UDim2.fromOffset(60, 30), Parent = f })
-			tint(vl, "TextColor3")
+			vl.TextColor3 = T.Sub
 			local bar = make("Frame", { Position = UDim2.new(0, 12, 0, 38), Size = UDim2.new(1, -24, 0, 6), BackgroundColor3 = T.Track, Parent = f })
 			corner(bar, 3)
 			local fill = make("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = Color3.new(1, 1, 1), Parent = bar })
@@ -1091,7 +1094,7 @@ function NeoHub:CreateWindow(cfg)
 			ddLbl.Size = UDim2.new(0.42, -12, 0, 38)
 			ddLbl.TextTruncate = Enum.TextTruncate.AtEnd
 			local selLbl = make("TextLabel", { Text = tostring(sel or "..."), TextXAlignment = Enum.TextXAlignment.Right, TextTruncate = Enum.TextTruncate.AtEnd, Position = UDim2.new(0.42, 0, 0, 0), Size = UDim2.new(0.58, -34, 0, 38), Parent = f })
-			tint(selLbl, "TextColor3")
+			selLbl.TextColor3 = T.Text
 			local arrow = make("TextLabel", { Text = "v", Font = Enum.Font.GothamBold, TextSize = 12, TextColor3 = T.Sub, Position = UDim2.new(1, -26, 0, 0), Size = UDim2.fromOffset(18, 38), Parent = f })
 			local hit = make("TextButton", { Size = UDim2.new(1, 0, 0, 38), BackgroundTransparency = 1, Parent = f })
 			local head = make("Frame", { Size = UDim2.new(1, 0, 0, 38), BackgroundColor3 = T.Hover, BackgroundTransparency = 1, ZIndex = 0, Parent = f })
@@ -1223,7 +1226,7 @@ function NeoHub:CreateWindow(cfg)
 			make("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder, Parent = holder })
 
 			local head = make("Frame", { Size = UDim2.new(1, 0, 0, 30), BackgroundTransparency = 1, LayoutOrder = 1, Parent = holder })
-			tint(make("TextLabel", { Text = o.Title or "", Font = Enum.Font.GothamBold, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(4, 0), Size = UDim2.new(0.36, -4, 1, 0), Parent = head }), "TextColor3")
+			make("TextLabel", { TextColor3 = T.Sub, Text = o.Title or "", Font = Enum.Font.GothamBold, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(4, 0), Size = UDim2.new(0.36, -4, 1, 0), Parent = head })
 			local right = { Position = UDim2.fromScale(0.36, 0), Size = UDim2.new(0.64, -1, 1, 0), BackgroundColor3 = T.Btn, Font = Enum.Font.GothamBold, TextSize = 12, Parent = head }
 			local pick, box
 			if o.Search then
@@ -1249,7 +1252,7 @@ function NeoHub:CreateWindow(cfg)
 			local limitRows = math.max(1, math.ceil((tonumber(o.Limit) or 2 * cols) / cols))
 			local expanded, rowsN, gTw = false, 0, nil
 			local arrow = make("TextLabel", { Text = "›", Font = Enum.Font.GothamBold, TextSize = 18, Rotation = 90, Visible = false, Size = UDim2.new(1, 0, 0, 18), LayoutOrder = 1, Parent = nil })
-			tint(arrow, "TextColor3")
+			arrow.TextColor3 = T.Sub
 			local tog = make("TextButton", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 20), LayoutOrder = 3, Visible = false, Parent = holder })
 			arrow.Size, arrow.Position, arrow.LayoutOrder, arrow.Parent = UDim2.fromScale(1, 1), UDim2.new(), 1, tog
 			local function applyGrid(animate)
@@ -1405,7 +1408,7 @@ function NeoHub:CreateWindow(cfg)
 			local top = 10
 			if o.Title then
 				top = 28
-				tint(make("TextLabel", { Text = o.Title, Font = Enum.Font.GothamBold, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(12, 8), Size = UDim2.new(1, -24, 0, 16), Parent = f }), "TextColor3")
+				make("TextLabel", { TextColor3 = T.Text, Text = o.Title, Font = Enum.Font.GothamBold, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(12, 8), Size = UDim2.new(1, -24, 0, 16), Parent = f })
 			end
 			local holder = make("Frame", { BackgroundTransparency = 1, ClipsDescendants = true, Position = UDim2.fromOffset(12, top), Size = UDim2.new(1, -24, 0, 14), Parent = f })
 			local rows, curText = {}, tostring(o.Text or "")
@@ -1413,7 +1416,7 @@ function NeoHub:CreateWindow(cfg)
 			local expanded, lastW, running = false, 0, {}
 			local TextService = game:GetService("TextService")
 			local arrow = make("TextLabel", { Text = "›", Font = Enum.Font.GothamBold, TextSize = 18, Rotation = 90, Size = UDim2.new(1, 0, 0, 18), Position = UDim2.new(0, 0, 1, -20), Visible = false, Parent = f })
-			tint(arrow, "TextColor3")
+			arrow.TextColor3 = T.Sub
 			local hit = make("TextButton", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 22), Position = UDim2.new(0, 0, 1, -22), Visible = false, ZIndex = 3, Parent = f })
 			local function go(obj, p, animate)
 				local old = running[obj]
