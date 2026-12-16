@@ -372,6 +372,7 @@ function NeoHub:CreateWindow(cfg)
 	corner(main, 12)
 	local scale = make("UIScale", { Scale = 0.9, Parent = main })
 	tint(stroke(main, T.Accent, 1, 0.55), "Color")
+	make("ImageLabel", { Name = "MenuBG", Image = "rbxassetid://120217587003433", ScaleType = Enum.ScaleType.Crop, BackgroundTransparency = 1, ImageTransparency = 0.25, Size = UDim2.fromScale(1, 1), ZIndex = 0, Parent = main })
 
 	local top = bg(make("Frame", { Size = UDim2.new(1, 0, 0, 42), BackgroundColor3 = T.Panel, Parent = main }))
 	local titleLbl = make("TextLabel", { Text = title, Font = Enum.Font.GothamBlack, TextSize = 20, TextColor3 = Color3.new(1, 1, 1), TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(16, 0), Size = UDim2.new(0, 120, 1, 0), Parent = top })
