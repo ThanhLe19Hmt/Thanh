@@ -2,7 +2,9 @@
 local HttpService = game:GetService("HttpService")
 local TweenService = game:GetService("TweenService")
 
-local redz = loadstring(game:HttpGet("https://raw.githubusercontent.com/tlredz/Library/refs/heads/main/V5/Source.lua"))()
+local source = game:HttpGet("https://raw.githubusercontent.com/tlredz/Library/refs/heads/main/V5/Source.lua")
+source = source:gsub("Comnection", "Connection") -- vá lỗi gõ sai trong SetTheme của Redz
+local redz = loadstring(source)()
 
 local Library = {}
 local SaveManager = { Folder = "MarvenRizSave" }
