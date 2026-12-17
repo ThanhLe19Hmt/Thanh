@@ -49,6 +49,8 @@ rep('CreateTween({Instance, "Position", Position, 0.35})', 'do local o = DragTw[
 rep('CreateTween({MainFrame, "Size", SaveSize, 0.25, true})', 'if DragTw[MainFrame] then DragTw[MainFrame]:Cancel() end; MainFrame.Size = SaveSize; MainFrame.Position = UDim2.new(0.5, -SaveSize.X.Offset / 2, 0.5, -SaveSize.Y.Offset / 2)') -- open menu: appears instantly at screen center
 rep('CreateTween({MainFrame, "Size", UDim2.fromOffset(MainFrame.Size.X.Offset, 28), 0.25, true})', 'if DragTw[MainFrame] then DragTw[MainFrame]:Cancel() end; MainFrame.Size = UDim2.fromOffset(300, 38); MainFrame.Position = UDim2.new(0.5, -150, 0, 10)') -- minimize instantly
 rep('return UDim2.fromOffset(152, ScrollSize)', 'return UDim2.fromOffset(152, ScrollSize + 26)') -- room for the dropdown search box
+-- multi dropdown limit: block the extra pick before it is selected
+rep('Option.Stats = not Option.Stats', 'if not Option.Stats and Configs.MaxSelect then local n = 0; for _, v in pairs(Selected) do if v then n = n + 1 end end; if n >= Configs.MaxSelect then if Configs.OnMax then Configs.OnMax() end return end end; Option.Stats = not Option.Stats')
 source = source:gsub("Comnection", "Connection") -- fix typo in Redz SetTheme
 print("[LOAD] " .. os.clock() .. " loaded, running library"); local redz = loadstring(source)()
 
@@ -383,7 +385,7 @@ local function newSection(tab, index, title)
 			end
 		end
 		normalize()
-		local generation = 0
+		local generation, popup = 0, nil
 		local rebuild = rebuildable(function()
 			generation = generation + 1
 			local mine = generation
@@ -392,7 +394,13 @@ local function newSection(tab, index, title)
 				default = {}
 				for _, v in ipairs(value) do default[v] = true end
 			end
-			return tab:AddDropdown({ Name = c.Title, Desc = c.Desc, Options = options, Default = default, MultiSelect = multi, Callback = function(sel)
+			if popup then popup:Destroy(); popup = nil end -- old option list
+			local gui = findRedzGui()
+			local holder = gui and gui:FindFirstChild("Dropdown")
+			local added
+			local conn = holder and holder.ChildAdded:Connect(function(x) added = x end)
+			task.defer(function() if conn then conn:Disconnect() end; if mine == generation then popup = added end end)
+			return tab:AddDropdown({ Name = c.Title, Desc = c.Desc, Options = options, Default = default, MultiSelect = multi, MaxSelect = c.Max, OnMax = c.OnMax, Callback = function(sel)
 				if mine ~= generation then return end
 				if multi then
 					local list = {}
@@ -808,6 +816,7 @@ function Library:CreateWindow(o)
 			box.Size = UDim2.fromOffset(tabScroll.Size.X.Offset - 20, 24)
 			results.Size = containers.Size
 			local mini = Win.MainFrame.Size.Y.Offset <= TOPH
+			tabScroll.Visible = not mini -- hide the tab list while minimized
 			box.Visible = not mini
 			results.Visible = not mini and box.Text ~= ""
 			containers.Visible = not results.Visible
@@ -3414,7 +3423,9 @@ do
     end})
 
     -- Weapons (weapon lock: only MAX_WEAPONS can be selected)
-    weaponDropdown = sWeapon:Dropdown({Title = "Weapons (select up to " .. MAX_WEAPONS .. ")", Options = listWeaponNames(), Multi = true, Value = {}, Callback = function(sel)
+    weaponDropdown = sWeapon:Dropdown({Title = "Weapons (select up to " .. MAX_WEAPONS .. ")", Options = listWeaponNames(), Multi = true, Value = {}, Max = MAX_WEAPONS, OnMax = function()
+        Library:Notify({Title = "Weapon lock", Description = "Only " .. MAX_WEAPONS .. " weapons allowed. Deselect one to pick another.", Duration = 3})
+    end, Callback = function(sel)
         if refreshingWeapons then return end
         -- the library passes the same table every time, so copy it
         if type(sel) ~= "table" then return end
