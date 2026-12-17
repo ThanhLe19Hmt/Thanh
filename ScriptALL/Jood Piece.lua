@@ -34,18 +34,1012 @@ do
     def("cloneref", function(o) return o end)
     def("keyrelease", function() end)
 end
-local LIB_URL = "https://raw.githubusercontent.com/ThanhLe19Hmt/Thanh/refs/heads/main/NeoHub.lua"
+-- Embedded Redz UI, no need to download NeoHub.lua
 local function fetchLib()
-    local body
-    for _ = 1, 3 do
-        local ok, res = pcall(function() return game:HttpGet(LIB_URL) end)
-        if ok and type(res) == "string" and #res > 100 then body = res break end
-        task.wait(1)
-    end
-    assert(body, "MarvenRizLib: download failed")
-    local fn, err = loadstring(body)
-    assert(fn, "MarvenRizLib: compile error: " .. tostring(err))
-    return fn()
+-- Redz Library V5 UI (original), keeping the API that Jood_Piece.lua calls
+local HttpService = game:GetService("HttpService")
+local TweenService = game:GetService("TweenService")
+
+print("[LOAD] " .. os.clock() .. " loading Redz library"); local source = game:HttpGet("https://raw.githubusercontent.com/tlredz/Library/refs/heads/main/V5/Source.lua")
+local function rep(a, b) local i, j = source:find(a, 1, true); if i then source = source:sub(1, i - 1) .. b .. source:sub(j + 1) end end
+rep('local function MakeDrag(Instance)', 'local DragTw = setmetatable({}, {__mode = "k"})\nlocal function MakeDrag(Instance)')
+rep('Size = UDim2.new(1, 0, 0, 28),\n\t\tBackgroundTransparency = 1,\n\t\tName = "Top Bar"', 'Size = UDim2.new(1, 0, 0, 38),\n\t\tBackgroundTransparency = 1,\n\t\tName = "Top Bar"') -- taller title bar
+rep('})MakeDrag(MainFrame)', '})') -- fixed menu, dragging disabled
+rep('CreateTween({Instance, "Position", Position, 0.35})', 'do local o = DragTw[Instance]; if o then o:Cancel() end; DragTw[Instance] = CreateTween({Instance, "Position", Position, 0.12}) end') -- slight 0.12s drag smoothing; the old tween is cancelled so it never jitters
+rep('CreateTween({MainFrame, "Size", SaveSize, 0.25, true})', 'if DragTw[MainFrame] then DragTw[MainFrame]:Cancel() end; MainFrame.Size = SaveSize; MainFrame.Position = UDim2.new(0.5, -SaveSize.X.Offset / 2, 0.5, -SaveSize.Y.Offset / 2)') -- open menu: appears instantly at screen center
+rep('CreateTween({MainFrame, "Size", UDim2.fromOffset(MainFrame.Size.X.Offset, 28), 0.25, true})', 'if DragTw[MainFrame] then DragTw[MainFrame]:Cancel() end; MainFrame.Size = UDim2.fromOffset(300, 38); MainFrame.Position = UDim2.new(0.5, -150, 0, 10)') -- minimize instantly
+rep('return UDim2.fromOffset(152, ScrollSize)', 'return UDim2.fromOffset(152, ScrollSize + 26)') -- room for the dropdown search box
+source = source:gsub("Comnection", "Connection") -- fix typo in Redz SetTheme
+print("[LOAD] " .. os.clock() .. " loaded, running library"); local redz = loadstring(source)()
+
+local Library = {}
+local SaveManager = { Folder = "MarvenRizSave" }
+Library.SaveManager = SaveManager
+local Win
+
+local function guiParent()
+	local ok, p = pcall(function() return (gethui and gethui()) or game:GetService("CoreGui") end)
+	return ok and p or game:GetService("Players").LocalPlayer:WaitForChild("PlayerGui")
+end
+
+local function findRedzGui()
+	local g = game:GetService("CoreGui"):FindFirstChild("redz-library-v5")
+	return g or guiParent():FindFirstChild("redz-library-v5")
+end
+
+---------------------------------------------------------------- notifications
+local noteGui
+function Library:Notify(o)
+	o = o or {}
+	if not (noteGui and noteGui.Parent) then
+		noteGui = Instance.new("ScreenGui")
+		noteGui.Name, noteGui.ResetOnSpawn, noteGui.DisplayOrder = "RedzNotify", false, 1000
+		noteGui.Parent = guiParent()
+		local holder = Instance.new("Frame", noteGui)
+		holder.Name, holder.BackgroundTransparency = "Holder", 1
+		holder.Size, holder.Position = UDim2.new(0, 240, 1, -20), UDim2.new(1, -250, 0, 0)
+		local l = Instance.new("UIListLayout", holder)
+		l.VerticalAlignment, l.Padding = Enum.VerticalAlignment.Bottom, UDim.new(0, 6)
+	end
+	local f = Instance.new("TextLabel")
+	f.Size, f.AutomaticSize = UDim2.new(1, 0, 0, 40), Enum.AutomaticSize.Y
+	f.BackgroundColor3, f.BorderSizePixel = Color3.fromRGB(25, 25, 25), 0
+	f.TextColor3, f.Font, f.TextSize = Color3.fromRGB(240, 240, 240), Enum.Font.GothamMedium, 12
+	f.TextWrapped, f.TextXAlignment = true, Enum.TextXAlignment.Left
+	f.Text = tostring(o.Title or "Notification") .. "\n" .. tostring(o.Description or "")
+	Instance.new("UICorner", f).CornerRadius = UDim.new(0, 6)
+	local pad = Instance.new("UIPadding", f)
+	pad.PaddingTop, pad.PaddingBottom = UDim.new(0, 8), UDim.new(0, 8)
+	pad.PaddingLeft, pad.PaddingRight = UDim.new(0, 10), UDim.new(0, 10)
+	f.Parent = noteGui.Holder
+	task.delay(o.Duration or 3, function() f:Destroy() end)
+end
+
+---------------------------------------------------------------- color palette popup
+local ColorPopup
+local function openColorPopup(title, color, onChange)
+	local UIS = game:GetService("UserInputService")
+	local accent = Win and Win.Accent or Color3.fromRGB(20, 85, 230)
+	local h, sat, val = color:ToHSV()
+	local P = ColorPopup
+	if not P or not P.frame.Parent then
+		local gui = findRedzGui()
+		if not gui then return end
+		P = {}
+		ColorPopup = P
+		local function corner(o, r) local c = Instance.new("UICorner", o); c.CornerRadius = UDim.new(0, r); return c end
+		local function stroke(o, col, th) local st = Instance.new("UIStroke", o); st.Color, st.Thickness = col, th; return st end
+
+		local f = Instance.new("Frame")
+		f.Name, f.Active, f.BorderSizePixel, f.ZIndex = "ColorPalette", true, 0, 100
+		f.BackgroundColor3 = Color3.fromRGB(10, 12, 18)
+		f.AnchorPoint, f.Position, f.Size = Vector2.new(0.5, 0.5), UDim2.new(0.5, 0, 0.5, 0), UDim2.fromOffset(250, 216)
+		corner(f, 10); stroke(f, accent, 1.5)
+		f.Parent = gui
+		P.frame = f
+
+		local t = Instance.new("TextLabel")
+		t.BackgroundTransparency, t.Position, t.Size = 1, UDim2.fromOffset(12, 6), UDim2.fromOffset(200, 22)
+		t.Font, t.TextSize, t.TextXAlignment = Enum.Font.GothamBold, 12, Enum.TextXAlignment.Left
+		t.TextColor3, t.Text = Color3.fromRGB(238, 242, 250), "Color"
+		t.Parent = f
+		P.title = t
+
+		local x = Instance.new("TextButton")
+		x.Text, x.Font, x.TextSize, x.AutoButtonColor = "X", Enum.Font.GothamBold, 12, false
+		x.TextColor3, x.BackgroundTransparency = Color3.fromRGB(150, 165, 195), 1
+		x.AnchorPoint, x.Position, x.Size = Vector2.new(1, 0), UDim2.new(1, -6, 0, 6), UDim2.fromOffset(22, 22)
+		x.Parent = f
+		x.Activated:Connect(function() f.Visible = false end)
+
+		-- saturation / value square
+		local sv = Instance.new("Frame")
+		sv.Name, sv.BorderSizePixel = "SV", 0
+		sv.Position, sv.Size = UDim2.fromOffset(12, 34), UDim2.fromOffset(192, 132)
+		corner(sv, 4)
+		sv.Parent = f
+		local white = Instance.new("Frame")
+		white.BorderSizePixel, white.Size, white.BackgroundColor3 = 0, UDim2.fromScale(1, 1), Color3.new(1, 1, 1)
+		corner(white, 4)
+		local wg = Instance.new("UIGradient", white)
+		wg.Transparency = NumberSequence.new(0, 1)
+		white.Parent = sv
+		local black = Instance.new("Frame")
+		black.BorderSizePixel, black.Size, black.BackgroundColor3 = 0, UDim2.fromScale(1, 1), Color3.new(0, 0, 0)
+		corner(black, 4)
+		local bg = Instance.new("UIGradient", black)
+		bg.Rotation, bg.Transparency = 90, NumberSequence.new(1, 0)
+		black.Parent = sv
+		local svCur = Instance.new("Frame")
+		svCur.BackgroundTransparency, svCur.Size, svCur.AnchorPoint = 1, UDim2.fromOffset(12, 12), Vector2.new(0.5, 0.5)
+		corner(svCur, 6); stroke(svCur, Color3.new(1, 1, 1), 2)
+		svCur.Parent = sv
+		P.sv, P.svCur = sv, svCur
+
+		-- hue bar
+		local hue = Instance.new("Frame")
+		hue.Name, hue.BorderSizePixel, hue.BackgroundColor3 = "Hue", 0, Color3.new(1, 1, 1)
+		hue.Position, hue.Size = UDim2.fromOffset(212, 34), UDim2.fromOffset(24, 132)
+		corner(hue, 4)
+		local hg = Instance.new("UIGradient", hue)
+		hg.Rotation = 90
+		hg.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 0, 0)), ColorSequenceKeypoint.new(1 / 6, Color3.fromRGB(255, 255, 0)),
+			ColorSequenceKeypoint.new(2 / 6, Color3.fromRGB(0, 255, 0)), ColorSequenceKeypoint.new(3 / 6, Color3.fromRGB(0, 255, 255)),
+			ColorSequenceKeypoint.new(4 / 6, Color3.fromRGB(0, 0, 255)), ColorSequenceKeypoint.new(5 / 6, Color3.fromRGB(255, 0, 255)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 0, 0)),
+		})
+		hue.Parent = f
+		local hueCur = Instance.new("Frame")
+		hueCur.BackgroundColor3, hueCur.Size, hueCur.AnchorPoint = Color3.new(1, 1, 1), UDim2.new(1, 6, 0, 4), Vector2.new(0.5, 0.5)
+		hueCur.BorderSizePixel = 0
+		corner(hueCur, 2); stroke(hueCur, Color3.new(0, 0, 0), 1)
+		hueCur.Parent = hue
+		P.hueCur = hueCur
+
+		-- preview + hex + done
+		local prev = Instance.new("Frame")
+		prev.BorderSizePixel, prev.Position, prev.Size = 0, UDim2.fromOffset(12, 176), UDim2.fromOffset(40, 28)
+		corner(prev, 6); stroke(prev, Color3.fromRGB(60, 70, 90), 1)
+		prev.Parent = f
+		P.prev = prev
+		local hex = Instance.new("TextBox")
+		hex.BackgroundColor3, hex.BorderSizePixel = Color3.fromRGB(18, 22, 32), 0
+		hex.Position, hex.Size = UDim2.fromOffset(60, 176), UDim2.fromOffset(108, 28)
+		hex.Font, hex.TextSize, hex.TextColor3 = Enum.Font.GothamMedium, 12, Color3.fromRGB(238, 242, 250)
+		hex.PlaceholderText, hex.ClearTextOnFocus = "#RRGGBB", false
+		corner(hex, 6)
+		hex.Parent = f
+		P.hex = hex
+		local done = Instance.new("TextButton")
+		done.Text, done.Font, done.TextSize, done.AutoButtonColor = "Done", Enum.Font.GothamBold, 12, false
+		done.TextColor3, done.BackgroundColor3, done.BorderSizePixel = Color3.new(1, 1, 1), accent, 0
+		done.Position, done.Size = UDim2.fromOffset(176, 176), UDim2.fromOffset(62, 28)
+		corner(done, 6)
+		done.Parent = f
+		done.Activated:Connect(function() f.Visible = false end)
+
+		-- keep children above the popup background (ZIndexBehavior.Global)
+		for _, d in ipairs(f:GetDescendants()) do
+			if d:IsA("GuiObject") then
+				local depth, p = 0, d
+				while p ~= f do depth, p = depth + 1, p.Parent end
+				d.ZIndex = f.ZIndex + depth
+			end
+		end
+		black.ZIndex = white.ZIndex + 1
+		svCur.ZIndex = black.ZIndex + 1
+
+		local function render(fire)
+			local c = Color3.fromHSV(P.h, P.s, P.v)
+			sv.BackgroundColor3 = Color3.fromHSV(P.h, 1, 1)
+			svCur.Position = UDim2.fromScale(P.s, 1 - P.v)
+			hueCur.Position = UDim2.fromScale(0.5, P.h)
+			prev.BackgroundColor3 = c
+			hex.Text = string.format("#%02X%02X%02X", math.floor(c.R * 255 + 0.5), math.floor(c.G * 255 + 0.5), math.floor(c.B * 255 + 0.5))
+			if fire and P.onChange then P.onChange(c) end
+		end
+		P.render = render
+
+		local function frac(v, a, size) return math.clamp((v - a) / size, 0, 1) end
+		local dragSV, dragHue, dragWin
+		local function isPress(i) return i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch end
+		local function setSV(i)
+			P.s = frac(i.Position.X, sv.AbsolutePosition.X, sv.AbsoluteSize.X)
+			P.v = 1 - frac(i.Position.Y, sv.AbsolutePosition.Y, sv.AbsoluteSize.Y)
+			render(true)
+		end
+		local function setHue(i)
+			P.h = math.min(frac(i.Position.Y, hue.AbsolutePosition.Y, hue.AbsoluteSize.Y), 0.999)
+			render(true)
+		end
+		sv.InputBegan:Connect(function(i) if isPress(i) then dragSV = true; setSV(i) end end)
+		hue.InputBegan:Connect(function(i) if isPress(i) then dragHue = true; setHue(i) end end)
+		local winStart
+		t.InputBegan:Connect(function(i)
+			if isPress(i) then dragWin = { Vector2.new(i.Position.X, i.Position.Y), f.Position } end
+		end)
+		local conns = {}
+		conns[1] = UIS.InputChanged:Connect(function(i)
+			if i.UserInputType ~= Enum.UserInputType.MouseMovement and i.UserInputType ~= Enum.UserInputType.Touch then return end
+			if dragSV then setSV(i) elseif dragHue then setHue(i)
+			elseif dragWin then
+				local k = f.AbsoluteSize.X / f.Size.X.Offset
+				local d = (Vector2.new(i.Position.X, i.Position.Y) - dragWin[1]) / k
+				local p0 = dragWin[2]
+				f.Position = UDim2.new(p0.X.Scale, p0.X.Offset + d.X, p0.Y.Scale, p0.Y.Offset + d.Y)
+			end
+		end)
+		conns[2] = UIS.InputEnded:Connect(function(i)
+			if isPress(i) then dragSV, dragHue, dragWin = false, false, nil end
+		end)
+		f.Destroying:Connect(function() for _, c in ipairs(conns) do c:Disconnect() end end)
+		hex.FocusLost:Connect(function()
+			local r, g, b = hex.Text:match("^#?(%x%x)(%x%x)(%x%x)$")
+			if r then
+				P.h, P.s, P.v = Color3.fromRGB(tonumber(r, 16), tonumber(g, 16), tonumber(b, 16)):ToHSV()
+				render(true)
+			else
+				render(false)
+			end
+		end)
+	end
+	P.onChange = onChange
+	P.title.Text = "Pick a color: " .. tostring(title)
+	P.h, P.s, P.v = h, sat, val
+	P.render(false)
+	P.frame.Visible = true
+end
+
+---------------------------------------------------------------- elements
+local function newSection(tab, index, title)
+	local container, count = tab.Cont, 0
+	-- each section has its own LayoutOrder range so elements added later stay in place
+	local function place(create, order)
+		if not order then
+			count = count + 1
+			order = index * 1000 + count
+		end
+		local handle = create()
+		local kids = container:GetChildren()
+		local frame = kids[#kids]
+		frame.LayoutOrder = order
+		return handle, frame, order
+	end
+
+	if title and title ~= "" then
+		place(function() return tab:AddSection({ title }) end)
+	end
+
+	local S = {}
+	local function register(name, api)
+		if name then Win.ConfigElements[name] = api end
+		return api
+	end
+
+	function S:Button(c)
+		place(function() return tab:AddButton({ Name = c.Title, Desc = c.Desc, Callback = function() if c.Callback then c.Callback() end end }) end)
+	end
+
+	function S:Paragraph(c)
+		local p, frame = place(function() return tab:AddParagraph({ c.Title or "", c.Content or "" }) end)
+		return {
+			Frame = frame,
+			SetTitle = function(a, b) p:SetTitle(tostring(b == nil and a or b)) end,
+			SetContent = function(a, b) p:SetDesc(tostring(b == nil and a or b)) end,
+		}
+	end
+
+	function S:Toggle(c)
+		local state, disabled, t = c.Value == true, false, nil
+		t = place(function()
+			return tab:AddToggle({ Name = c.Title, Desc = c.Desc, Default = state, Callback = function(v)
+				if disabled and v then
+					task.defer(function() t:Set(false, true) end)
+					return
+				end
+				if SaveManager.Loading and v == state then return end
+				state = v
+				if c.Callback then c.Callback(v) end
+			end })
+		end)
+		return register(not c.NoConfig and c.Title or nil, {
+			Set = function(v)
+				v = v == true
+				if (disabled and v) or v == state then return end
+				state = v
+				t:Set(v, true)
+				if SaveManager.Loading and c.Callback then c.Callback(v) end
+			end,
+			Get = function() return state end,
+			SetDisabled = function(v)
+				disabled = v and true or false
+				if disabled and state then state = false; t:Set(false, true) end
+			end,
+		})
+	end
+
+	-- Redz has no stable API to reset a value, so the element is recreated in place
+	local function rebuildable(create)
+		local handle, frame, order = place(create)
+		return function()
+			local old = frame
+			handle, frame = place(create, order)
+			old:Destroy()
+		end
+	end
+
+	function S:Slider(c)
+		local value = c.Value or c.Min or 0
+		local rebuild = rebuildable(function()
+			return tab:AddSlider({ Name = c.Title, Desc = c.Desc, Min = c.Min or 0, Max = c.Max or 100, Increase = 1, Default = value, Callback = function(v)
+				value = v
+				if c.Callback then c.Callback(v) end
+			end })
+		end)
+		return register(not c.NoConfig and c.Title or nil, {
+			Set = function(v) value = tonumber(v) or value; rebuild(); if SaveManager.Loading and c.Callback then c.Callback(value) end end,
+			Get = function() return value end,
+		})
+	end
+
+	local function dropdown(c)
+		local multi, options = c.Multi == true, c.Options or {}
+		local value = c.Value
+		if multi then
+			value = type(value) == "table" and value or {}
+		elseif value == nil then
+			value = options[1]
+		end
+		local function normalize()
+			if multi then
+				local kept = {}
+				for _, v in ipairs(options) do
+					if table.find(value, v) then kept[#kept + 1] = v end
+				end
+				value = kept
+			elseif not table.find(options, value) then
+				value = options[1]
+			end
+		end
+		normalize()
+		local generation = 0
+		local rebuild = rebuildable(function()
+			generation = generation + 1
+			local mine = generation
+			local default = value
+			if multi then
+				default = {}
+				for _, v in ipairs(value) do default[v] = true end
+			end
+			return tab:AddDropdown({ Name = c.Title, Desc = c.Desc, Options = options, Default = default, MultiSelect = multi, Callback = function(sel)
+				if mine ~= generation then return end
+				if multi then
+					local list = {}
+					for _, v in ipairs(options) do
+						if sel[v] then list[#list + 1] = v end
+					end
+					value = list
+				else
+					value = sel
+				end
+				if c.Callback then c.Callback(value) end
+			end })
+		end)
+		local api = {
+			Get = function() return value end,
+			Set = function(v) value = v; normalize(); rebuild(); if SaveManager.Loading and c.Callback then c.Callback(value) end end,
+			Refresh = function(_, new) options = new or options; normalize(); rebuild() end,
+		}
+		return api
+	end
+
+	function S:Dropdown(c)
+		if c.NoConfig then return dropdown(c) end
+		return register(c.Title, dropdown(c))
+	end
+
+	-- Redz has no color picker: a button with a color swatch that opens a real palette popup
+	function S:ColorPicker(c)
+		local col = typeof(c.Value) == "Color3" and c.Value or Color3.new(1, 1, 1)
+		local function hexOf(x) return string.format("%02X%02X%02X", math.floor(x.R * 255 + 0.5), math.floor(x.G * 255 + 0.5), math.floor(x.B * 255 + 0.5)) end
+		local swatch, btn
+		local function refresh()
+			if swatch then swatch.BackgroundColor3 = col end
+			if btn then btn:Set(c.Title, "#" .. hexOf(col) .. " - click to open the palette") end
+		end
+		local frame
+		btn, frame = place(function()
+			return tab:AddButton({ Name = c.Title, Desc = "", Callback = function()
+				openColorPopup(c.Title, col, function(nc)
+					col = nc
+					refresh()
+					if c.Callback then c.Callback(nc) end
+				end)
+			end })
+		end)
+		swatch = Instance.new("Frame")
+		swatch.Name, swatch.BorderSizePixel = "Swatch", 0
+		swatch.AnchorPoint, swatch.Position, swatch.Size = Vector2.new(1, 0.5), UDim2.new(1, -34, 0.5, 0), UDim2.fromOffset(28, 16)
+		Instance.new("UICorner", swatch).CornerRadius = UDim.new(0, 4)
+		local st = Instance.new("UIStroke", swatch)
+		st.Color, st.Thickness = Color3.fromRGB(70, 80, 105), 1
+		swatch.Parent = frame
+		refresh()
+		return register(c.Title, {
+			Get = function() return hexOf(col) end,
+			Set = function(h)
+				local r, g, b = tostring(h):match("^#?(%x%x)(%x%x)(%x%x)$")
+				if not r then return end
+				col = Color3.fromRGB(tonumber(r, 16), tonumber(g, 16), tonumber(b, 16))
+				refresh()
+				if c.Callback then c.Callback(col) end
+			end,
+		})
+	end
+
+	function S:Textbox(c)
+		local text = c.Value or ""
+		place(function()
+			return tab:AddTextBox({ Name = c.Title, Default = text, PlaceholderText = c.Placeholder, Callback = function(v)
+				text = v
+				if c.Callback then c.Callback(v) end
+			end })
+		end)
+		return { Get = function() return text end }
+	end
+
+	return S
+end
+
+-- pages that can be split into 2 columns: section 1 = left, section 2 = right
+local SPLIT_PAGES = { Farm = true, Boss = true, ["Raid Gate"] = true }
+local LAYOUT_FILE = "MarvenRiz_Layout.txt"
+local splitPages, layoutMode = {}, "2 Columns"
+pcall(function()
+	if isfile(LAYOUT_FILE) and readfile(LAYOUT_FILE) == "1 Column" then layoutMode = "1 Column" end
+end)
+
+-- narrow columns need a smaller dropdown box, otherwise the title gets hidden
+local function compact(frame, on)
+	local holder, box
+	for _, c in ipairs(frame:GetChildren()) do
+		if c:IsA("Frame") then
+			if c:FindFirstChildOfClass("ImageLabel") then box = c else holder = c end
+		end
+	end
+	if not (holder and box) then return end
+	holder.Size = UDim2.new(1, on and -105 or -180, holder.Size.Y.Scale, holder.Size.Y.Offset)
+	box.Size = UDim2.fromOffset(on and 85 or 150, 18)
+end
+
+local function splitPage(cont)
+	local row, cols
+	local function move(f)
+		if not row or f == row or f.Parent ~= cont or not f:IsA("GuiObject") then return end
+		if f.LayoutOrder >= 3000 then return end -- sections 3+ (Auto Farm Items) stay full width, below the columns
+		compact(f, true)
+		f.Parent = cols[f.LayoutOrder >= 2000 and 2 or 1]
+	end
+	local function apply()
+		if layoutMode == "2 Columns" and not row then
+			row = Instance.new("Frame")
+			row.Name, row.BackgroundTransparency = "Columns", 1
+			row.Size, row.AutomaticSize = UDim2.new(1, 0, 0, 0), Enum.AutomaticSize.Y
+			cols = {}
+			for i = 1, 2 do
+				local col = Instance.new("Frame")
+				col.Name, col.BackgroundTransparency = "Column" .. i, 1
+				col.Position = UDim2.new((i - 1) * 0.5, (i - 1) * 3, 0, 0)
+				col.Size, col.AutomaticSize = UDim2.new(0.5, -3, 0, 0), Enum.AutomaticSize.Y
+				local l = Instance.new("UIListLayout", col)
+				l.Padding, l.SortOrder = UDim.new(0, 5), Enum.SortOrder.LayoutOrder
+				col.Parent = row
+				cols[i] = col
+			end
+			row.Parent = cont
+			for _, f in ipairs(cont:GetChildren()) do move(f) end
+		elseif layoutMode == "1 Column" and row then
+			local old = row
+			row = nil
+			for _, col in ipairs(cols) do
+				for _, f in ipairs(col:GetChildren()) do
+					if f:IsA("GuiObject") then compact(f, false); f.Parent = cont end
+				end
+			end
+			old:Destroy()
+		end
+	end
+	cont.ChildAdded:Connect(function(f) task.defer(move, f) end) -- new / rebuilt elements
+	splitPages[#splitPages + 1] = apply
+	apply()
+end
+
+local function setLayout(mode)
+	layoutMode = mode
+	if writefile then pcall(writefile, LAYOUT_FILE, mode) end
+	for _, apply in ipairs(splitPages) do apply() end
+end
+
+local function newPage(name)
+	local tab = Win.Redz:MakeTab({ name })
+	local layout = tab.Cont:FindFirstChildOfClass("UIListLayout")
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	local n = 0
+	if SPLIT_PAGES[name] then splitPage(tab.Cont) end
+	return {
+		CreateSection = function(_, title)
+			n = n + 1
+			print("[LOAD] " .. os.clock() .. " section " .. tostring(title)); return newSection(tab, n, title)
+		end,
+	}
+end
+
+---------------------------------------------------------------- window
+function Library:CreateWindow(o)
+	o = o or {}
+
+	print("[LOAD] " .. os.clock() .. " creating window"); local ACCENT = Color3.fromRGB(20, 85, 230) -- deep blue accent (change here if you like)
+	local TOPH, MINIW = 38, 300 -- title bar height, width when minimized
+	do
+		local T = redz.Themes.Darker
+		T["Color Hub 1"] = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(4, 4, 6)),
+			ColorSequenceKeypoint.new(0.5, Color3.fromRGB(10, 13, 22)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(4, 4, 6)),
+		})
+		T["Color Hub 2"] = Color3.fromRGB(9, 11, 17)
+		T["Color Stroke"] = Color3.fromRGB(20, 34, 70)
+		T["Color Theme"] = ACCENT
+		T["Color Text"] = Color3.fromRGB(238, 242, 250)
+		T["Color Dark Text"] = Color3.fromRGB(140, 155, 185)
+	end
+	redz:SetTheme("Darker")
+	local window = redz:MakeWindow({
+		Title = o.Title or "MarvenRiz Hub",
+		SubTitle = (o.Subtitle and o.Subtitle ~= "") and o.Subtitle or "by MarvenRiz",
+		SaveFolder = false,
+	})
+
+	local gui = findRedzGui()
+	Win = { Redz = window, ConfigElements = {}, MainFrame = gui and gui:FindFirstChild("Hub") }
+	Win.Accent = ACCENT
+
+	-- title bar: round icon, status dot, play time + FPS
+	local topBar = Win.MainFrame and Win.MainFrame:FindFirstChild("Top Bar", true)
+	if topBar then
+		local main = Win.MainFrame
+		local RunService = game:GetService("RunService")
+
+		local title
+		for _, c in ipairs(topBar:GetChildren()) do
+			if c:IsA("TextLabel") then title = c end
+		end
+		if title then
+			title.Position = UDim2.new(0, 36, 0.5, 0)
+			local sub = title:FindFirstChild("SubTitle")
+			if sub then sub.Visible = false end -- hide the "by ..." line
+		end
+
+		-- round icon next to the left border
+		local icon = Instance.new("ImageLabel")
+		icon.Name, icon.BackgroundTransparency = "HubIcon", 1
+		icon.Image = "rbxassetid://91752692737186"
+		icon.AnchorPoint, icon.Position = Vector2.new(0, 0.5), UDim2.new(0, 5, 0.5, 0)
+		icon.Size = UDim2.fromOffset(26, 26)
+		Instance.new("UICorner", icon).CornerRadius = UDim.new(1, 0)
+		local iconStroke = Instance.new("UIStroke", icon)
+		iconStroke.Color, iconStroke.Thickness = ACCENT, 1.5
+		icon.Parent = topBar
+
+		-- blue border around the menu
+		local frameStroke = Instance.new("UIStroke", main)
+		frameStroke.Color, frameStroke.Thickness, frameStroke.Transparency = ACCENT, 1.5, 0.3
+		frameStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+		local sg = Instance.new("UIGradient", frameStroke)
+		sg.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, ACCENT),
+			ColorSequenceKeypoint.new(0.5, Color3.fromRGB(8, 18, 45)),
+			ColorSequenceKeypoint.new(1, ACCENT),
+		})
+		sg.Rotation = 45
+
+		-- gradient line under the title bar
+		local line = Instance.new("Frame")
+		line.Name, line.BorderSizePixel = "AccentLine", 0
+		line.AnchorPoint, line.Position = Vector2.new(0, 1), UDim2.new(0, 0, 1, 0)
+		line.Size, line.BackgroundColor3 = UDim2.new(1, 0, 0, 1), Color3.new(1, 1, 1)
+		local lg = Instance.new("UIGradient", line)
+		lg.Color = ColorSequence.new(ACCENT)
+		lg.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.1), NumberSequenceKeypoint.new(0.6, 0.6), NumberSequenceKeypoint.new(1, 1),
+		})
+		line.Parent = topBar
+
+		-- play time + FPS, centered on the bar
+		local info = Instance.new("Frame")
+		info.Name, info.BackgroundTransparency = "Info", 1
+		info.AnchorPoint, info.Position = Vector2.new(0.5, 0.5), UDim2.new(0.5, 0, 0.5, 0)
+		info.AutomaticSize, info.Size = Enum.AutomaticSize.X, UDim2.fromOffset(0, 20)
+		local il = Instance.new("UIListLayout", info)
+		il.FillDirection, il.Padding = Enum.FillDirection.Horizontal, UDim.new(0, 6)
+		il.VerticalAlignment, il.HorizontalAlignment = Enum.VerticalAlignment.Center, Enum.HorizontalAlignment.Center
+		il.SortOrder = Enum.SortOrder.LayoutOrder
+		info.Parent = topBar
+
+		-- status dot: green -> yellow -> red as play time grows
+		local dot = Instance.new("Frame")
+		dot.Name, dot.BorderSizePixel, dot.LayoutOrder = "StatusDot", 0, 1
+		dot.Size = UDim2.fromOffset(10, 10)
+		Instance.new("UICorner", dot).CornerRadius = UDim.new(1, 0)
+		dot.Parent = info
+		local YELLOW_AT, RED_AT = 30 * 60, 60 * 60 -- seconds: yellow after 30 min, red after 60 min
+
+		local clock = Instance.new("TextLabel")
+		clock.Name, clock.BackgroundTransparency, clock.LayoutOrder = "Clock", 1, 2
+		clock.AutomaticSize, clock.Size = Enum.AutomaticSize.X, UDim2.fromOffset(0, 16)
+		clock.Font, clock.TextSize = Enum.Font.GothamMedium, 10
+		clock.TextColor3 = Color3.fromRGB(190, 205, 235)
+		clock.Text = "00:00:00 | 0 FPS"
+		clock.Parent = info
+
+		-- menu size (chosen from Setting > Menu)
+		local SIZES = { Small = { 470, 300 }, Medium = { 510, 340 }, Large = { 550, 380 } }
+		local SIZE_ORDER = { "Small", "Medium", "Large" }
+		local SIZE_FILE = "MarvenRiz_MenuSize.txt"
+		local sizeHandle = main:FindFirstChild("Control Hub Size")
+		local curSize = "Large"
+		local function applySize(name, save)
+			local sz = SIZES[name]
+			if not sz or not sizeHandle or main.Size.Y.Offset <= TOPH then return end -- ignored while minimized
+			curSize = name
+			sizeHandle.Position = UDim2.fromOffset(sz[1], sz[2])
+			main.Size = UDim2.fromOffset(sz[1], sz[2])
+			main.Position = UDim2.new(0.5, -sz[1] / 2, 0.5, -sz[2] / 2)
+			if save and writefile then pcall(writefile, SIZE_FILE, name) end
+		end
+		Win.MenuSizes = SIZE_ORDER
+		Win.SetMenuSize = function(name) applySize(name, true) end
+		Win.GetMenuSize = function() return curSize end
+		local startName = "Large"
+		pcall(function()
+			if isfile and isfile(SIZE_FILE) then
+				local raw = readfile(SIZE_FILE)
+				startName = SIZES[raw] and raw or SIZE_ORDER[tonumber(raw) or 3] or "Large"
+			end
+		end)
+		applySize(startName, false)
+
+		-- smooth open / hide: scale "pop" around the menu center
+		local TweenService = game:GetService("TweenService")
+		local uiScale = Instance.new("UIScale")
+		uiScale.Scale = 1
+		uiScale.Parent = main
+		local animToken, animating, home = 0, false, nil
+		local function animate(fromS, toS, dur, style, dir, done)
+			animToken = animToken + 1
+			local tok = animToken
+			if not animating then home = main.Position end
+			animating = true
+			local base = home
+			local w, h = main.Size.X.Offset, main.Size.Y.Offset
+			local function apply(sc)
+				uiScale.Scale = sc
+				main.Position = UDim2.new(base.X.Scale, base.X.Offset + w * (1 - sc) / 2, base.Y.Scale, base.Y.Offset + h * (1 - sc) / 2)
+			end
+			local nv = Instance.new("NumberValue")
+			nv.Value = fromS
+			apply(fromS)
+			nv:GetPropertyChangedSignal("Value"):Connect(function()
+				if tok == animToken then apply(nv.Value) end
+			end)
+			local tw = TweenService:Create(nv, TweenInfo.new(dur, style, dir), { Value = toS })
+			tw.Completed:Connect(function()
+				nv:Destroy()
+				if tok == animToken then
+					animating = false
+					uiScale.Scale = 1
+					main.Position = base
+					if done then done() end
+				end
+			end)
+			tw:Play()
+		end
+		Win.ToggleMenu = function()
+			if main.Visible then
+				animate(1, 0.9, 0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.In, function() main.Visible = false end)
+			else
+				main.Visible = true
+				animate(0.9, 1, 0.24, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+			end
+		end
+		window.Minimize = function() Win.ToggleMenu() end -- the hotkey calls window:Minimize()
+
+		-- minimized: hide the title; small pop when minimizing / restoring
+		local lastMini = main.Size.Y.Offset <= TOPH
+		main:GetPropertyChangedSignal("Size"):Connect(function()
+			local mini = main.Size.Y.Offset <= TOPH
+			if title then title.Visible = not mini end
+			if mini ~= lastMini then
+				lastMini = mini
+				task.defer(function()
+					animating = false -- Position was just set by the library: re-capture it
+					animate(0.94, 1, 0.18, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+				end)
+			end
+		end)
+
+		-- FPS + play time
+		local frames = 0
+		local fpsConn = RunService.Heartbeat:Connect(function() frames = frames + 1 end)
+		local start = os.clock()
+		task.spawn(function()
+			while clock.Parent and gui.Parent do
+				local t = math.floor(os.clock() - start)
+				clock.Text = string.format("%02d:%02d:%02d | %d FPS", math.floor(t / 3600), math.floor(t / 60) % 60, t % 60, frames)
+				frames = 0
+				dot.BackgroundColor3 = (t >= RED_AT and Color3.fromRGB(235, 60, 60))
+					or (t >= YELLOW_AT and Color3.fromRGB(245, 200, 40))
+					or Color3.fromRGB(60, 220, 110)
+				task.wait(1)
+			end
+			fpsConn:Disconnect()
+		end)
+	end
+
+	---------------------------------------------------------------- search
+	local function searchBox(parent, hint)
+		local b = Instance.new("TextBox")
+		b.Name, b.PlaceholderText, b.Text, b.ClearTextOnFocus = "SearchBox", hint, "", false
+		b.Font, b.TextSize = Enum.Font.GothamMedium, 10
+		b.TextColor3, b.PlaceholderColor3 = Color3.fromRGB(238, 242, 250), Color3.fromRGB(140, 155, 185)
+		b.BackgroundColor3, b.BorderSizePixel = Color3.fromRGB(16, 22, 38), 0
+		Instance.new("UICorner", b).CornerRadius = UDim.new(0, 5)
+		b.Parent = parent
+		return b
+	end
+	local function matches(text, q) return text:lower():find(q:lower(), 1, true) ~= nil end
+	local function firstText(o)
+		local l = o:FindFirstChildWhichIsA("TextLabel", true)
+		return l and l.Text or ""
+	end
+
+	local comps = Win.MainFrame and Win.MainFrame:FindFirstChild("Components")
+	local tabScroll = comps and comps:FindFirstChild("Tab Scroll")
+	local containers = comps and comps:FindFirstChild("Containers")
+	if tabScroll and containers then
+		local box = searchBox(comps, "🔍 Search...")
+		box.Position = UDim2.fromOffset(10, TOPH + 6)
+
+		local results = Instance.new("ScrollingFrame")
+		results.Name, results.BackgroundTransparency, results.BorderSizePixel = "SearchResults", 1, 0
+		results.AnchorPoint, results.Position = containers.AnchorPoint, containers.Position
+		results.AutomaticCanvasSize, results.CanvasSize = Enum.AutomaticSize.Y, UDim2.new()
+		results.ScrollBarThickness, results.Visible = 2, false
+		local layout = Instance.new("UIListLayout", results)
+		layout.Padding, layout.SortOrder = UDim.new(0, 4), Enum.SortOrder.LayoutOrder
+		local pad = Instance.new("UIPadding", results)
+		pad.PaddingTop, pad.PaddingLeft, pad.PaddingRight = UDim.new(0, 8), UDim.new(0, 10), UDim.new(0, 10)
+		results.Parent = comps
+
+		local function fit()
+			local want = UDim2.new(0, tabScroll.Size.X.Offset, 1, -(TOPH + 30))
+			if tabScroll.Size ~= want then tabScroll.Size = want end
+			box.Size = UDim2.fromOffset(tabScroll.Size.X.Offset - 20, 24)
+			results.Size = containers.Size
+			local mini = Win.MainFrame.Size.Y.Offset <= TOPH
+			box.Visible = not mini
+			results.Visible = not mini and box.Text ~= ""
+			containers.Visible = not results.Visible
+		end
+
+		local function open(tab, frame)
+			box.Text = ""
+			tab.func:Enable()
+			if not frame then return end
+			task.delay(0.35, function()
+				local c = tab.Cont
+				if frame.Parent then
+					c.CanvasPosition = Vector2.new(0, math.max(0, c.CanvasPosition.Y + frame.AbsolutePosition.Y - c.AbsolutePosition.Y - 10))
+				end
+			end)
+		end
+
+		local count = 0
+		local function addResult(text, tab, frame)
+			count = count + 1
+			local r = Instance.new("TextButton")
+			r.Size, r.LayoutOrder = UDim2.new(1, 0, 0, 26), count
+			r.BackgroundColor3, r.BorderSizePixel = Color3.fromRGB(16, 22, 38), 0
+			r.Font, r.TextSize = Enum.Font.GothamMedium, 10
+			r.TextColor3, r.TextXAlignment = Color3.fromRGB(238, 242, 250), Enum.TextXAlignment.Left
+			r.TextTruncate, r.Text = Enum.TextTruncate.AtEnd, "  " .. text
+			Instance.new("UICorner", r).CornerRadius = UDim.new(0, 5)
+			r.Activated:Connect(function() open(tab, frame) end)
+			r.Parent = results
+		end
+
+		box:GetPropertyChangedSignal("Text"):Connect(function()
+			for _, c in ipairs(results:GetChildren()) do
+				if c:IsA("TextButton") then c:Destroy() end
+			end
+			count = 0
+			results.CanvasPosition = Vector2.new()
+			local q = box.Text
+			if q ~= "" then
+				for _, tab in ipairs(redz.Tabs) do
+					local tabName = tab.TabInfo.Name
+					if matches(tabName, q) then addResult(tabName, tab) end
+					local kids = {}
+					for _, f in ipairs(tab.Cont:GetDescendants()) do
+						if f.Name == "Option" and f:IsA("GuiObject") and f.Visible then kids[#kids + 1] = f end
+					end
+					table.sort(kids, function(a, b) return a.LayoutOrder < b.LayoutOrder end)
+					for _, f in ipairs(kids) do
+						local text = firstText(f)
+						if matches(text, q) then addResult(text .. "  •  " .. tabName, tab, f) end
+					end
+				end
+			end
+			fit()
+		end)
+		tabScroll:GetPropertyChangedSignal("Size"):Connect(fit)
+		containers:GetPropertyChangedSignal("Size"):Connect(fit)
+		Win.MainFrame:GetPropertyChangedSignal("Size"):Connect(fit)
+		fit()
+	end
+
+	-- search box inside every dropdown list
+	local holder = gui and gui:FindFirstChild("Dropdown")
+	if holder then
+		local function attach(drop)
+			if drop.Name ~= "DropdownFrame" then return end
+			task.defer(function()
+				local list = drop:FindFirstChildOfClass("ScrollingFrame")
+				if not list then return end
+				local box = searchBox(drop, "🔍 Search...")
+				box.Position, box.Size = UDim2.fromOffset(6, 4), UDim2.new(1, -12, 0, 22)
+				list.Position, list.Size = UDim2.fromOffset(0, 28), UDim2.new(1, 0, 1, -28)
+				local function filter()
+					list.CanvasPosition = Vector2.new()
+					for _, o in ipairs(list:GetChildren()) do
+						if o:IsA("GuiObject") then o.Visible = matches(firstText(o), box.Text) end
+					end
+				end
+				box:GetPropertyChangedSignal("Text"):Connect(filter)
+				list.ChildAdded:Connect(function() task.defer(filter) end)
+				drop.Parent:GetPropertyChangedSignal("Visible"):Connect(function()
+					if not drop.Parent.Visible then box.Text = "" end
+				end)
+			end)
+		end
+		holder.DescendantAdded:Connect(attach)
+		for _, d in ipairs(holder:GetDescendants()) do attach(d) end
+	end
+
+	local key = o.Key or Enum.KeyCode.RightControl
+	local conn = game:GetService("UserInputService").InputBegan:Connect(function(i, processed)
+		if not processed and i.KeyCode == key then window:Minimize() end
+	end)
+	if gui then
+		gui.Destroying:Connect(function()
+			conn:Disconnect()
+			if noteGui then noteGui:Destroy() end
+		end)
+	end
+
+	function Win:CreateTab(tabName)
+		return {
+			Name = tabName,
+			CreatePage = function(_, pageName) return newPage(pageName) end,
+		}
+	end
+
+	Win.Layouts = { "2 Columns", "1 Column" }
+	Win.SetLayout = setLayout
+	Win.GetLayout = function() return layoutMode end
+	SaveManager.Window = Win
+	return Win
+end
+
+---------------------------------------------------------------- config
+local canFile = writefile and readfile and isfile and makefolder and isfolder
+
+function SaveManager:SetFolder(folder)
+	if folder and folder ~= "" then self.Folder = folder end
+end
+
+local function ensureFolder()
+	if not isfolder(SaveManager.Folder) then makefolder(SaveManager.Folder) end
+end
+
+local function path(name)
+	return SaveManager.Folder .. "/" .. name .. ".json"
+end
+
+function SaveManager:Save(name)
+	if not canFile then return false end
+	local data = {}
+	for k, el in pairs(Win.ConfigElements) do data[k] = el.Get() end
+	return (pcall(function()
+		ensureFolder()
+		writefile(path(name), HttpService:JSONEncode(data))
+	end))
+end
+
+function SaveManager:Load(name)
+	if not canFile then return false end
+	local ok, data = pcall(function() return HttpService:JSONDecode(readfile(path(name))) end)
+	if not ok or type(data) ~= "table" then return false end
+	for k, v in pairs(data) do
+		local el = Win.ConfigElements[k]
+		if el then
+			self.Loading = true
+			pcall(el.Set, v)
+			self.Loading = false
+		end
+	end
+	return true
+end
+
+function SaveManager:LoadAutoloadConfig()
+	if not canFile then return false end
+	local function current()
+		local ok, n = pcall(readfile, self.Folder .. "/autoload.txt")
+		return ok and n ~= "" and n or nil
+	end
+	local n = current()
+	if n then self:Load(n) end
+	-- auto-save the auto-load profile
+	task.spawn(function()
+		while Win.MainFrame and Win.MainFrame.Parent do
+			task.wait(3)
+			local p = current()
+			if p then self:Save(p) end
+		end
+	end)
+end
+
+function SaveManager:BuildConfigTab()
+	local s = newPage("Config"):CreateSection("Profiles")
+	local name = "default"
+	if canFile then
+		local ok, n = pcall(readfile, self.Folder .. "/autoload.txt")
+		if ok and n ~= "" then name = n end
+	end
+	local function notify(ok, text)
+		Library:Notify({ Title = "Config", Description = ok and text or "Failed (your executor may not support file saving)" })
+	end
+	local function profiles()
+		local out = { "default" }
+		if canFile and listfiles then
+			pcall(function()
+				for _, f in ipairs(listfiles(self.Folder)) do
+					local n = f:match("([^/\\]+)%.json$")
+					if n and not table.find(out, n) then out[#out + 1] = n end
+				end
+			end)
+		end
+		if not table.find(out, name) then out[#out + 1] = name end
+		return out
+	end
+	local function isAutoload(n)
+		local ok, cur = pcall(function() return readfile(self.Folder .. "/autoload.txt") end)
+		return ok and cur == n
+	end
+
+	s:Paragraph({ Title = "How to use", Content = "Pick a profile, press Save to store all your current settings, and Load to restore them later. Turn on Auto-load to restore it every time the script starts." })
+
+	local autoTog
+	local dd = s:Dropdown({ Title = "Profile", Desc = "Which saved setup to use", NoConfig = true, Options = profiles(), Value = name, Callback = function(v)
+		name = v
+		if autoTog then autoTog.Set(isAutoload(v) and true or false) end
+	end })
+
+	s:Button({ Title = "Save", Desc = "Save current settings into the selected profile", Callback = function()
+		notify(self:Save(name), "Saved profile: " .. name)
+	end })
+	s:Button({ Title = "Load", Desc = "Apply the selected profile", Callback = function()
+		notify(self:Load(name), "Loaded profile: " .. name)
+	end })
+	autoTog = s:Toggle({ Title = "Auto-load on start", Desc = "Load the selected profile automatically next time", NoConfig = true, Value = isAutoload(name) and true or false, Callback = function(v)
+		local ok = canFile and pcall(function()
+			ensureFolder()
+			writefile(self.Folder .. "/autoload.txt", v and name or "")
+		end)
+		notify(ok, v and ("Auto-load: " .. name) or "Auto-load turned off")
+	end })
+	s:Textbox({ Title = "New profile", Placeholder = "Type a name, press Enter", Callback = function(v)
+		local clean = v:gsub("[^%w_%-]", "")
+		if clean == "" then return end
+		name = clean
+		dd:Refresh(profiles())
+		dd.Set(name)
+		notify(true, "Profile \"" .. name .. "\" selected - press Save to create it")
+	end })
+end
+
+return Library
 end
 okLib, Library = pcall(fetchLib)
 if not okLib then
@@ -1827,7 +2821,7 @@ Window = Library:CreateWindow({
 	Subtitle = "",
 	Map = "Rock Fruit",
 	ConfigName = "RockFruit",
-	Key = Enum.KeyCode.RightControl, -- phím mặc định; đổi trong Settings > Khác sẽ được lưu và ưu tiên
+	Key = Enum.KeyCode.RightControl, -- default key; changing it in Settings > Other is saved and takes priority
 })
 
 local function unload()
@@ -2098,6 +3092,25 @@ if not IN_RAID_MAP then
     bossAutoEntry("GZ", "Auto Godzilla", GZ)
     local BOSS_LIST = {"Speed", "Doraemon", "Rune User1", "Rune User2", "Rune User3", "Key Man", "Beast Warriors", "Cloud Pirate", "Akaza", "Itachi", "Clover Man", "Vergil", "Spaceship"}
     local bossStatusPara = s2:Paragraph({Title = "Boss spawn", Content = "Scanning..."})
+    local BOSS_PREVIEW = 5 -- number of bosses shown while collapsed
+    local bossLines, showAllBoss = {}, false
+    local function renderBossLines()
+        if #bossLines == 0 then return end
+        local last = showAllBoss and #bossLines or math.min(BOSS_PREVIEW, #bossLines)
+        local text = table.concat(bossLines, "\n", 1, last)
+        if last < #bossLines then text = text .. "\n... +" .. (#bossLines - last) .. " more" end
+        bossStatusPara:SetContent(text)
+    end
+    local bossBtn = Instance.new("ImageButton")
+    bossBtn.AnchorPoint, bossBtn.Position = Vector2.new(1, 0), UDim2.new(1, -8, 0, 4)
+    bossBtn.Size, bossBtn.BackgroundTransparency = UDim2.fromOffset(18, 18), 1
+    bossBtn.Image, bossBtn.Rotation = "rbxassetid://10709791523", 180 -- chevron, points down while collapsed
+    bossBtn.Parent = bossStatusPara.Frame
+    bossBtn.Activated:Connect(function()
+        showAllBoss = not showAllBoss
+        bossBtn.Rotation = showAllBoss and 0 or 180
+        renderBossLines()
+    end)
     local BOSS_SET, lastSeen = {}, {}
     for _, name in ipairs(BOSS_LIST) do BOSS_SET[name] = true end
     task.spawn(function()
@@ -2129,7 +3142,8 @@ if not IN_RAID_MAP then
             end
             pcall(function()
                 bossStatusPara:SetTitle(string.format("Boss spawn: %d/%d", n, #BOSS_LIST))
-                bossStatusPara:SetContent(table.concat(lines, "\n"))
+                bossLines = lines
+                renderBossLines()
             end)
         end
     end)
@@ -2351,10 +3365,21 @@ do
 -- Single page with every setting: ESP, Skills, Farm
 do
     local page = tabSetting:CreatePage("Setting")
-    local sESP   = page:CreateSection("👁️ ESP", "Left")
+    -- creation order = display order
     local sWeapon = page:CreateSection("🗡️ Weapons (max " .. MAX_WEAPONS .. ")", "Left")
-    local sSkill = page:CreateSection("⚔️ Auto Skills (every selected weapon)", "Right")
-    local sFarm  = page:CreateSection("📍 Farm", "Right")
+    local sSkill = page:CreateSection("⚔️ Auto Skills (every selected weapon)", "Left")
+    local sFarm  = page:CreateSection("📍 Farm Position", "Left")
+    local sESP   = page:CreateSection("👁️ ESP", "Left")
+    local sIslandESP = page:CreateSection("🏝️ Island ESP", "Left")
+    local sMenu  = page:CreateSection("🖥️ Menu & Graphics", "Left")
+    sMenu:Dropdown({Title = "Layout", Desc = "Farm, Boss and Raid Gate pages", NoConfig = true, Options = Window.Layouts, Value = Window.GetLayout(), Callback = function(v)
+        Window.SetLayout(v)
+    end})
+    if Window.SetMenuSize then
+        sMenu:Dropdown({Title = "Menu Size", Desc = "Small / Medium / Large", NoConfig = true, Options = Window.MenuSizes, Value = Window.GetMenuSize(), Callback = function(v)
+            Window.SetMenuSize(v)
+        end})
+    end
 
     -- ESP
     sESP:Toggle({Title = "Enable ESP", Id = "ESP_ENABLED", Value = CONFIG.Enabled, Callback = function(v)
@@ -2376,15 +3401,15 @@ do
         CONFIG.HighlightColor = c
         clearAllESP(); scanAndApply()
     end})
-	sESP:Toggle({Title = "Disable VFX", Desc = "Disable VFX, Disable Screen Shake", Id = "DISABLE_VFX", Value = false, Callback = function(v)
+	sMenu:Toggle({Title = "Disable VFX", Desc = "Disable VFX, Disable Screen Shake", Id = "DISABLE_VFX", Value = false, Callback = function(v)
         CONFIG.DisableVFX = v
         applyVFXFilter(v)
     end})
-    sESP:Toggle({Title = "Island ESP", Id = "ISLAND_ESP", Value = false, Callback = function(v)
+    sIslandESP:Toggle({Title = "Island ESP", Id = "ISLAND_ESP", Value = false, Callback = function(v)
         CONFIG.IslandESP = v
         if v then buildIslandESP() else clearIslandESP() end
     end})
-    sESP:ColorPicker({Title = "Island Color", Value = CONFIG.IslandColor, Callback = function(c)
+    sIslandESP:ColorPicker({Title = "Island Color", Value = CONFIG.IslandColor, Callback = function(c)
         CONFIG.IslandColor = c
     end})
 
@@ -3196,29 +4221,30 @@ local function sbFindNpc(boss)
     return nil
 end
 
--- ---------- Jotaro: he stays put, DIO Guards are pulled onto him ----------
--- (moving Jotaro does not stick: he returns to his own spot)
+-- ---------- Jotaro: drag him onto the DIO Guard farm spot ----------
 local function sbPin()
     if not SB.enabled or SB.selected ~= "Jotaro" or raidFarmActive or SB.busy then return end
     if sethiddenproperty then pcall(sethiddenproperty, LP, "SimulationRadius", 1e9) end
-    local boss = SB.dragged
-    local bossPart = boss and isAliveModel(boss) and getMobPart(boss)
-    if not bossPart then return end
-    for _, m in ipairs(SB.guards or {}) do
-        local part = isAliveModel(m) and getMobPart(m)
-        local own = true
-        if part and isnetworkowner then
-            local ok, res = pcall(isnetworkowner, part)
-            if ok then own = res end
-        end
-        if part and own then
-            m:FindFirstChildOfClass("Humanoid").WalkSpeed = 0
-            part.CFrame = CFrame.new(bossPart.Position)
-            part.AssemblyLinearVelocity, part.AssemblyAngularVelocity = Vector3.zero, Vector3.zero
-            for _, d in ipairs(m:GetDescendants()) do
-                if d:IsA("BasePart") then d.CanCollide = false end
-            end
-        end
+    local farm = currentTarget and currentTarget.Name == SB.farmMob and getMobPart(currentTarget)
+    if farm then SB.spot = farm.Position end
+    local m = SB.dragged
+    local part = m and isAliveModel(m) and getMobPart(m)
+    if not part or SB.direct or SB.fight then return end
+    local me = getMyRoot()
+    if not me then return end
+    if isnetworkowner then
+        local ok, own = pcall(isnetworkowner, part)
+        if ok and own == false then return end
+    end
+    local hum = m:FindFirstChildOfClass("Humanoid")
+    hum.WalkSpeed, hum.JumpPower, hum.JumpHeight = 0, 0, 0
+    part.AssemblyLinearVelocity, part.AssemblyAngularVelocity = Vector3.zero, Vector3.zero
+    -- on the farm spot while we stand near it, otherwise carried next to us (keeps ownership)
+    local goal = me.Position + me.CFrame.LookVector * 6
+    if SB.spot and (SB.spot - me.Position).Magnitude < 25 then goal = SB.spot end
+    part.CFrame = CFrame.new(goal)
+    for _, d in ipairs(m:GetDescendants()) do
+        if d:IsA("BasePart") then d.CanCollide = false end
     end
 end
 table.insert(conns, RunService.Heartbeat:Connect(function() pcall(sbPin) end))
@@ -3226,19 +4252,45 @@ table.insert(conns, RunService.Stepped:Connect(function() pcall(sbPin) end))
 
 -- farm Time Orb and damage Jotaro at the same time
 local function sbDuo(boss, req)
-    SB.dragged, SB.farmMob = boss, req.mob
-    local guards, root = {}, getMobsRoot()
-    for _, o in ipairs(root and root:GetDescendants() or {}) do
-        if o.Name == req.mob and o:IsA("Model") and isAliveModel(o) then table.insert(guards, o) end
+    if SB.dragged ~= boss then
+        SB.dragged, SB.direct, SB.hp, SB.hpAt, SB.since = boss, false, nil, tick(), tick()
     end
-    SB.guards = guards
-    SB.fight = #guards == 0 and boss or nil -- no guard alive: hit Jotaro directly
+    SB.farmMob = req.mob
+    local part, hum = getMobPart(boss), boss:FindFirstChildOfClass("Humanoid")
+    local mobAlive, root = false, getMobsRoot()
+    for _, o in ipairs(root and root:GetDescendants() or {}) do
+        if o.Name == req.mob and o:IsA("Model") and isAliveModel(o) then mobAlive = true; break end
+    end
+    local farming = currentTarget and currentTarget.Name == req.mob
+    local own
+    if isnetworkowner and part then
+        local ok, res = pcall(isnetworkowner, part)
+        if ok then own = res end
+    end
+    if hum then
+        if not SB.hp or hum.Health < SB.hp or not (farming or SB.direct) then SB.hpAt = tick() end
+        SB.hp = hum.Health
+    end
+    -- cannot drag (not ours) or no damage for 6s: go to him, then try dragging again
+    if not SB.direct then
+        if (farming and own == false and tick() - SB.since > 2) or tick() - SB.hpAt > 6 then
+            SB.direct, SB.since = true, tick()
+        end
+    else
+        -- stand on him until the client owns him for 0.7s, then carry him away
+        if own ~= true then SB.ownedAt = nil else SB.ownedAt = SB.ownedAt or tick() end
+        if (SB.ownedAt and tick() - SB.ownedAt > 0.7) or (own == nil and tick() - SB.since > 4) then
+            SB.direct, SB.since, SB.hpAt, SB.ownedAt = false, tick(), tick(), nil
+        end
+    end
+    SB.fight = (SB.direct or not mobAlive) and boss or nil
     local isl = LP.Character and LP.Character:GetAttribute("Island")
-    if type(isl) == "string" and isl ~= req.island and tick() - SB.lastIslandTp > 8 then
+    if not SB.fight and type(isl) == "string" and isl ~= req.island and tick() - SB.lastIslandTp > 8 then
         SB.lastIslandTp = tick()
         goToIsland(req.island)
     end
-    sbStatus(("Jotaro + %d %s (Time Orb %d)"):format(#guards, req.mob, itemCount(req.item)))
+    sbStatus(("%s Jotaro | farming %s (Time Orb %d) | owner: %s%s"):format(SB.fight and "Fighting" or "Dragging", req.mob,
+        itemCount(req.item), own == nil and "unknown" or tostring(own), part and part.Anchored and " | anchored" or ""))
 end
 
 local SB_TIMEOUT = 30 -- seconds without a boss before pausing
@@ -4934,10 +5986,10 @@ task.spawn(function()
         end
         if not pickKey then dbg("Waiting: all enabled skills are on cooldown (" .. #order .. " weapons held)"); continue end
 
-        -- bỏ chặn "Skilling": gửi skill ngay khi sẵn sàng, không đợi boss/animation
+        -- remove the "Skilling" block: send skills as soon as they are ready, without waiting for boss/animation
         skillWindowUntil = tick() + 0.1
         local casted = 0
-        for _ = 1, 4 do -- bắn liên tiếp mọi skill đang sẵn sàng của weapon này trong 1 lượt
+        for _ = 1, 4 do -- fire every ready skill of this weapon back-to-back in one turn
             local k = readyKey(pickTool, rrUsed)
             if not k then break end
             lastTry[pickTool.Name .. "|" .. k] = tick()
