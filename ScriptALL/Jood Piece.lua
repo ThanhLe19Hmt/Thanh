@@ -1078,6 +1078,7 @@ CONFIG = {
     IslandColor    = Color3.fromRGB(80, 200, 255),
 
     DisableVFX     = false,
+    UltraVFX       = false, -- strongest cleanup for weak devices
 
     Skills = {
         Z = { enabled = false, keyCode = Enum.KeyCode.Z },
@@ -1265,7 +1266,7 @@ local function camCaptureFn()
     camCapture = Workspace.CurrentCamera and Workspace.CurrentCamera.CFrame or nil
 end
 local function camRestoreFn()
-    if not CONFIG.DisableVFX then return end
+    if not (CONFIG.DisableVFX or CONFIG.UltraVFX) then return end
     local cam = Workspace.CurrentCamera
     if cam and camCapture then cam.CFrame = camCapture end
 end
@@ -1282,12 +1283,137 @@ function bindCamShake(on)
     end
 end
 
-function applyVFXFilter(on)
+local Lighting = game:GetService("Lighting")
+local postOrig = setmetatable({}, { __mode = "k" })
+local lightOrig, vfxGen = nil, 0
+
+local function ultraStrip(d)
+    pcall(function()
+        if d:IsA("PostEffect") then
+            if postOrig[d] == nil then postOrig[d] = d.Enabled end
+            d.Enabled = false
+        elseif d:IsA("Atmosphere") then
+            if postOrig[d] == nil then postOrig[d] = { d.Density, d.Haze, d.Glare } end
+            d.Density, d.Haze, d.Glare = 0, 0, 0
+        elseif d:IsA("Clouds") then
+            if postOrig[d] == nil then postOrig[d] = d.Enabled end
+            d.Enabled = false
+        elseif d:IsA("Sky") then
+            if postOrig[d] == nil then postOrig[d] = d.Parent end
+            d.Parent = nil
+        elseif d:IsA("BasePart") then
+            if d:IsA("Terrain") then return end
+            d.CastShadow = false
+            d.Reflectance = 0
+            d.Material = Enum.Material.SmoothPlastic
+            if d:IsA("MeshPart") then
+                d.RenderFidelity = Enum.RenderFidelity.Performance
+                d.TextureID = ""
+            end
+        elseif d:IsA("SpecialMesh") then
+            d.TextureId = ""
+        elseif d:IsA("SurfaceAppearance") or d:IsA("ForceField") then
+            d:Destroy()
+        elseif d:IsA("Accessory") or d:IsA("Clothing") or d:IsA("ShirtGraphic") or d:IsA("CharacterMesh") then
+            -- other players: strip clothes / hats (own character is left alone)
+            local ch = d:FindFirstAncestorOfClass("Model")
+            while ch and ch.Parent and not ch:FindFirstChildOfClass("Humanoid") do ch = ch:FindFirstAncestorOfClass("Model") end
+            if ch and ch ~= LP.Character and Players:GetPlayerFromCharacter(ch) then d:Destroy() end
+        elseif d:IsA("Humanoid") then
+            d.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+            d.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
+        elseif (d:IsA("Decal") or d:IsA("Texture")) and d.Name ~= "face" then
+            d:Destroy()
+        end
+    end)
+end
+
+local function ultraLightingOn()
+    if not lightOrig then
+        lightOrig = { GlobalShadows = Lighting.GlobalShadows }
+        pcall(function() lightOrig.Diffuse, lightOrig.Specular = Lighting.EnvironmentDiffuseScale, Lighting.EnvironmentSpecularScale end)
+        pcall(function() lightOrig.Soft = Lighting.ShadowSoftness end)
+        pcall(function() lightOrig.Quality = settings().Rendering.QualityLevel end)
+    end
+    pcall(function()
+        lightOrig.Bright, lightOrig.Ambient, lightOrig.Outdoor = Lighting.Brightness, Lighting.Ambient, Lighting.OutdoorAmbient
+        lightOrig.FogEnd, lightOrig.FogStart, lightOrig.Clock = Lighting.FogEnd, Lighting.FogStart, Lighting.ClockTime
+    end)
+    pcall(function() lightOrig.Tech = Lighting.Technology end)
+    Lighting.GlobalShadows = false
+    pcall(function()
+        Lighting.Brightness = 2
+        Lighting.Ambient = Color3.fromRGB(150, 150, 150)
+        Lighting.OutdoorAmbient = Color3.fromRGB(150, 150, 150)
+        Lighting.FogStart, Lighting.FogEnd = 1e6, 1e6
+    end)
+    pcall(function()
+        if sethiddenproperty then sethiddenproperty(Lighting, "Technology", Enum.Technology.Compatibility) end
+    end)
+    pcall(function() settings().Rendering.MeshPartDetailLevel = Enum.MeshPartDetailLevel.Level04 end)
+    pcall(function() Workspace.Terrain.WaterTransparency = 1 end)
+    pcall(function() Lighting.EnvironmentDiffuseScale, Lighting.EnvironmentSpecularScale = 0, 0 end)
+    pcall(function() Lighting.ShadowSoftness = 0 end)
+    pcall(function() settings().Rendering.QualityLevel = Enum.QualityLevel.Level01 end)
+    pcall(function()
+        local t = Workspace.Terrain
+        t.WaterWaveSize, t.WaterWaveSpeed, t.WaterReflectance = 0, 0, 0
+        t.Decoration = false
+    end)
+end
+
+local function ultraLightingOff()
+    if not lightOrig then return end
+    local o = lightOrig
+    lightOrig = nil
+    pcall(function() Lighting.GlobalShadows = o.GlobalShadows end)
+    pcall(function() if o.Diffuse then Lighting.EnvironmentDiffuseScale, Lighting.EnvironmentSpecularScale = o.Diffuse, o.Specular end end)
+    pcall(function() if o.Soft then Lighting.ShadowSoftness = o.Soft end end)
+    pcall(function() if o.Quality then settings().Rendering.QualityLevel = o.Quality end end)
+    pcall(function() Workspace.Terrain.Decoration = true end)
+    pcall(function()
+        Lighting.Brightness, Lighting.Ambient, Lighting.OutdoorAmbient = o.Bright, o.Ambient, o.Outdoor
+        Lighting.FogEnd, Lighting.FogStart = o.FogEnd, o.FogStart
+    end)
+    pcall(function() if o.Tech and sethiddenproperty then sethiddenproperty(Lighting, "Technology", o.Tech) end end)
+    pcall(function() Workspace.Terrain.WaterTransparency = 0.3 end)
+    for inst, v in pairs(postOrig) do
+        pcall(function()
+            if typeof(v) == "Instance" then inst.Parent = v
+            elseif typeof(v) == "table" then inst.Density, inst.Haze, inst.Glare = v[1], v[2], v[3]
+            else inst.Enabled = v end
+        end)
+    end
+    table.clear(postOrig)
+end
+
+-- Reads CONFIG.DisableVFX / CONFIG.UltraVFX (no argument needed)
+function applyVFXFilter()
     if vfxConn then pcall(function() vfxConn:Disconnect() end); vfxConn = nil end
-    bindCamShake(on)
-    if not on then return end
-    for _, d in ipairs(Workspace:GetDescendants()) do stripVFX(d) end
-    vfxConn = Workspace.DescendantAdded:Connect(stripVFX)
+    vfxGen += 1
+    local gen = vfxGen
+    local basic, ultra = CONFIG.DisableVFX, CONFIG.UltraVFX
+    bindCamShake(basic or ultra)
+    if ultra then ultraLightingOn() else ultraLightingOff() end
+    if not (basic or ultra) then return end
+
+    local c1 = Workspace.DescendantAdded:Connect(function(d)
+        stripVFX(d)
+        if CONFIG.UltraVFX then ultraStrip(d) end
+    end)
+    local c2
+    if ultra then c2 = Lighting.DescendantAdded:Connect(ultraStrip) end
+    vfxConn = { Disconnect = function() c1:Disconnect(); if c2 then c2:Disconnect() end end }
+
+    task.spawn(function()
+        if ultra then for _, d in ipairs(Lighting:GetDescendants()) do ultraStrip(d) end end
+        for i, d in ipairs(Workspace:GetDescendants()) do
+            if gen ~= vfxGen then return end
+            stripVFX(d)
+            if ultra then ultraStrip(d) end
+            if i % 400 == 0 then task.wait() end
+        end
+    end)
     local ch = LP.Character
     local hum = ch and ch:FindFirstChildOfClass("Humanoid")
     if hum then hum.CameraOffset = Vector3.zero end
@@ -1296,7 +1422,7 @@ end
 -- Humanoid.CameraOffset is often used for light shake (footsteps, hits) -> force to 0 when enabled
 task.spawn(function()
     while alive and task.wait(0.1) do
-        if not CONFIG.DisableVFX then continue end
+        if not (CONFIG.DisableVFX or CONFIG.UltraVFX) then continue end
         local ch = LP.Character
         local hum = ch and ch:FindFirstChildOfClass("Humanoid")
         if hum and hum.CameraOffset ~= Vector3.zero then
@@ -1325,6 +1451,8 @@ HL = { enabled = false, busy = false, selected = "Homelander", state = "idle", t
 GYU = { enabled = false, busy = false, selected = "Gyutaro", state = "idle", tries = 0, beat = 0, gen = 0, runGen = 0,
     spawnSeq = 0, spawnAtFire = 0, cooldownUntil = 0, pendingAt = 0, farmMob = nil, lastIslandTp = 0 } -- Auto Boss Gyutaro
 GZ = { enabled = false, fight = nil, locked = false } -- Auto Godzilla + Kaiju Hatchling
+LU = { enabled = false, busy = false, selected = "Luffy", state = "idle", tries = 0, beat = 0, gen = 0, runGen = 0,
+    spawnSeq = 0, spawnAtFire = 0, cooldownUntil = 0, pendingAt = 0, cp = false } -- Auto Boss Luffy (Gear5) (global on purpose: local limit)
 DUO = { enabled = false, farmMob = nil, fight = nil, locked = false, lastIslandTp = 0 } -- Auto Crimson + Ragna
 GR = { enabled = false, selected = "Wind Grimoire", farmMob = nil, lastIslandTp = 0, status = "OFF" } -- Auto Grimoires
 ITEM = { enabled = false, selected = {}, target = nil, lastIslandTp = 0 } -- Auto Farm Items
@@ -1719,8 +1847,8 @@ end
 
 local function autoFarmStepInner()
     farmEngaged = false
-    if VON.busy or SB.busy or GI.busy or WOU.busy or HL.busy or GYU.busy then return end -- summon sequence is moving the character
-    if not CONFIG.AutoFarm and not CONFIG.AutoBoss and not raidFarmActive and not VON.enabled and not SB.enabled and not GI.enabled and not WOU.enabled and not HL.enabled and not GYU.enabled and not DUO.enabled and not GZ.enabled and not GR.enabled and not ITEM.enabled then bossLocked = false; return end
+    if VON.busy or SB.busy or GI.busy or LU.busy or WOU.busy or HL.busy or GYU.busy then return end -- summon sequence is moving the character
+    if not CONFIG.AutoFarm and not CONFIG.AutoBoss and not raidFarmActive and not VON.enabled and not SB.enabled and not GI.enabled and not LU.enabled and not WOU.enabled and not HL.enabled and not GYU.enabled and not DUO.enabled and not GZ.enabled and not GR.enabled and not ITEM.enabled then bossLocked = false; return end
 
     local wantBoss = CONFIG.AutoBoss and not raidFarmActive and #CONFIG.BossNames > 0
     local wantMob = CONFIG.AutoFarm or raidFarmActive
@@ -1833,6 +1961,17 @@ local function autoFarmStepInner()
         end
     end
 
+    -- 2c2) Auto Boss Luffy (Gear5)
+    if not bossLocked and LU.enabled and not raidFarmActive then
+        local bm = LU.find()
+        if bm then
+            bossLocked = true
+            currentTarget = bm
+            targetName = bm.Name
+            lastBossName = bm.Name
+        end
+    end
+
     -- 2d) Auto Boss WoU
     if not bossLocked and WOU.enabled and not raidFarmActive then
         local bm = WOU.find()
@@ -1935,9 +2074,9 @@ local function autoFarmStepInner()
     end
 end
 function autoFarmStep()
-    if VON.busy or SB.busy or GI.busy or WOU.busy or HL.busy or GYU.busy then return end
+    if VON.busy or SB.busy or GI.busy or LU.busy or WOU.busy or HL.busy or GYU.busy then return end
     autoFarmStepInner()
-    if not (CONFIG.AutoFarm or CONFIG.AutoBoss or raidFarmActive or VON.enabled or SB.enabled or GI.enabled or WOU.enabled or HL.enabled or GYU.enabled or DUO.enabled or GZ.enabled or GR.enabled) then
+    if not (CONFIG.AutoFarm or CONFIG.AutoBoss or raidFarmActive or VON.enabled or SB.enabled or GI.enabled or LU.enabled or WOU.enabled or HL.enabled or GYU.enabled or DUO.enabled or GZ.enabled or GR.enabled) then
         holdCFrame = nil
         return
     end
@@ -1981,7 +2120,7 @@ end
 
 -- Skills only fire while a hack feature (currently Auto Farm) is running
 function isHackRunning()
-    return (CONFIG.AutoFarm or CONFIG.AutoBoss or raidFarmActive or VON.enabled or SB.enabled or GI.enabled or WOU.enabled or HL.enabled or GYU.enabled or DUO.enabled or GZ.enabled or GR.enabled or ITEM.enabled) and farmEngaged
+    return (CONFIG.AutoFarm or CONFIG.AutoBoss or raidFarmActive or VON.enabled or SB.enabled or GI.enabled or LU.enabled or WOU.enabled or HL.enabled or GYU.enabled or DUO.enabled or GZ.enabled or GR.enabled or ITEM.enabled) and farmEngaged
 end
 
 end
@@ -3001,6 +3140,7 @@ if not IN_RAID_MAP then
         { label = "WoU",          key = "WOU" },
         { label = "Homelander",   key = "HL" },
         { label = "Gyutaro",      key = "GYU" },
+        { label = "Luffy (Gear5)", key = "LU" },
         { label = "Crimson + Ragna", key = "DUO" },
         { label = "Godzilla",     key = "GZ" },
         { label = "Flashy Flash", key = "SB", sb = "Flashy Flash" },
@@ -3058,6 +3198,19 @@ if not IN_RAID_MAP then
         GYU = genericImpl(GYU, function() GYU.lastFire = 0 end),
         DUO = genericImpl(DUO, function() DUO.reset() end),
         GZ = genericImpl(GZ, function() GZ.reset() end),
+        LU = {
+            on = function()
+                LU.enabled = true; STORE.skip["Sun"] = true; STORE.skip["Cloud"] = true -- Auto Store must not put them back
+                LU.gen += 1; LU.busy = false; LU.state = "idle"; LU.tries = 0; LU.cooldownUntil = 0; LU.lastMsg = nil
+                bossLocked = false; currentTarget = nil; farmEngaged = false
+            end,
+            off = function()
+                LU.enabled = false; STORE.skip["Sun"] = nil; STORE.skip["Cloud"] = nil
+                LU.gen += 1; LU.busy = false; LU.state = "idle"; LU.tries = 0; LU.cooldownUntil = 0; LU.lastMsg = nil
+                if LU.cpOff then LU.cpOff() end
+                bossLocked = false; currentTarget = nil; farmEngaged = false
+            end,
+        },
     }
 
     local bossSumPara
@@ -3104,7 +3257,7 @@ if not IN_RAID_MAP then
     VON.setStatus = function(m) VON.status = m; bossSetStatus(m) end
     SB.setStatus, GI.setStatus, WOU.setStatus, HL.setStatus, GYU.setStatus = bossSetStatus, bossSetStatus, bossSetStatus, bossSetStatus, bossSetStatus
 
-    DUO.setStatus, GZ.setStatus = bossSetStatus, bossSetStatus
+    DUO.setStatus, GZ.setStatus, LU.setStatus = bossSetStatus, bossSetStatus, bossSetStatus
     -- used by the safety stops inside the features (BOSSAUTO.X.off(); setTog(BOSSAUTO.X.tog, false))
     local function bossAutoEntry(key, title, M)
         BOSSAUTO[key] = { title = title, tog = bossTog, isOn = function() return M.enabled end, off = function()
@@ -3121,6 +3274,8 @@ if not IN_RAID_MAP then
     bossAutoEntry("GYU", "Auto Boss Gyutaro", GYU)
     bossAutoEntry("DUO", "Auto Crimson + Ragna", DUO)
     bossAutoEntry("GZ", "Auto Godzilla", GZ)
+    bossAutoEntry("LU", "Auto Boss Luffy (Gear5)", LU)
+    BOSSAUTO.LU.on = function() BOSS_IMPL.LU.on() end -- used by Auto Rank
     BOSSAUTO.SB.on = function(boss) SB.selected = boss; BOSS_IMPL.SB.on() end -- used by Auto Rank
     local BOSS_LIST = {"Speed", "Doraemon", "Rune User1", "Rune User2", "Rune User3", "Key Man", "Beast Warriors", "Cloud Pirate", "Akaza", "Itachi", "Clover Man", "Vergil", "Spaceship"}
     local bossStatusPara = s2:Paragraph({Title = "Boss spawn", Content = "Scanning..."})
@@ -3278,7 +3433,7 @@ if not IN_RAID_MAP then
     end
 
     local function busy()
-        return CONFIG.AutoFarm or CONFIG.AutoBoss or VON.enabled or SB.enabled or GI.enabled or WOU.enabled
+        return CONFIG.AutoFarm or CONFIG.AutoBoss or VON.enabled or SB.enabled or GI.enabled or LU.enabled or WOU.enabled
             or HL.enabled or GYU.enabled or DUO.enabled or GZ.enabled or GR.enabled
     end
 
@@ -3458,7 +3613,11 @@ do
     end})
 	sMenu:Toggle({Title = "Disable VFX", Desc = "Disable VFX, Disable Screen Shake", Id = "DISABLE_VFX", Value = false, Callback = function(v)
         CONFIG.DisableVFX = v
-        applyVFXFilter(v)
+        applyVFXFilter()
+    end})
+    sMenu:Toggle({Title = "Ultra Low VFX (max FPS)", Desc = "Strongest: shadows, bloom/blur, materials, textures, water, fog. For weak devices", Id = "ULTRA_VFX", Value = false, Callback = function(v)
+        CONFIG.UltraVFX = v
+        applyVFXFilter()
     end})
     sIslandESP:Toggle({Title = "Island ESP", Id = "ISLAND_ESP", Value = false, Callback = function(v)
         CONFIG.IslandESP = v
@@ -3674,7 +3833,7 @@ if not IN_RAID_MAP then
         while alive do
             task.wait(0.3)
             -- boss / mob farm has priority: fishing only runs while no target is engaged
-            local busy = farmEngaged or bossLocked or VON.busy or SB.busy or GI.busy or WOU.busy or HL.busy or GYU.busy
+            local busy = farmEngaged or bossLocked or VON.busy or SB.busy or GI.busy or LU.busy or WOU.busy or HL.busy or GYU.busy
             CONFIG.FishCtl = FISH.enabled and not busy
             -- a boss / farm target is engaged (or Auto Fishing was switched off) while still fishing: cancel so skills work
             if (busy or not FISH.enabled) and tick() - FISH.lastCancel > 1
@@ -4357,7 +4516,7 @@ local SB_TIMEOUT = 30 -- seconds without a boss before pausing
 local function sbStep(gen)
     local function cur() return SB.enabled and SB.gen == gen end
     if not cur() then return end
-    if VON.enabled or GI.enabled or WOU.enabled or HL.enabled or GYU.enabled or DUO.enabled or GZ.enabled then sbStatus("Turn off the other Auto Boss toggles first"); return end
+    if VON.enabled or GI.enabled or LU.enabled or WOU.enabled or HL.enabled or GYU.enabled or DUO.enabled or GZ.enabled then sbStatus("Turn off the other Auto Boss toggles first"); return end
     local boss = SB.find()
     if boss and SB.selected == "Jotaro" then
         SB.state, SB.waitSince = "fighting", nil
@@ -4366,7 +4525,7 @@ local function sbStep(gen)
     end
     SB.fight, SB.dragged = nil, nil
     if boss then
-        SB.state, SB.waitSince, SB.farmMob = "fighting", nil, nil
+        SB.state, SB.waitSince, SB.farmMob, SB.tries, SB.cooldownUntil = "fighting", nil, nil, 0, 0
         sbStatus("Fighting " .. boss.Name)
         return
     end
@@ -4377,7 +4536,7 @@ local function sbStep(gen)
     if req then
         local have = itemCount(req.item)
         if have < req.amount then
-            SB.farmMob, SB.armedGen, SB.waitSince = req.mob, nil, nil
+            SB.farmMob, SB.waitSince = req.mob, nil
             sbStatus(("Need %d %s (have %d) - farming %s"):format(req.amount, req.item, have, req.mob))
             local isl = LP.Character and LP.Character:GetAttribute("Island")
             if type(isl) == "string" and isl ~= req.island and tick() - SB.lastIslandTp > 5 then
@@ -4392,7 +4551,7 @@ local function sbStep(gen)
     local hum = LP.Character and LP.Character:FindFirstChildOfClass("Humanoid")
     local root = getMyRoot()
     if not root or not hum or hum.Health <= 0 then return end
-    if SB.waitGen ~= gen then SB.waitGen, SB.waitSince = gen, nil end
+    if SB.waitGen ~= gen then SB.waitGen, SB.waitSince, SB.tries, SB.cooldownUntil = gen, nil, 0, 0 end
     SB.waitSince = SB.waitSince or tick()
 
     if tick() - SB.waitSince > SB_TIMEOUT then
@@ -4401,31 +4560,54 @@ local function sbStep(gen)
         if SB.setStatus then SB.setStatus("Paused: boss did not spawn in " .. SB_TIMEOUT .. "s (check materials)") end
         return
     end
-
-    if SB.armedGen == gen then
-        sbStatus(("Auto ON - waiting for %s (%ds)"):format(SB.selected, math.floor(tick() - SB.waitSince)))
+    if tick() < (SB.cooldownUntil or 0) then
+        sbStatus(("Waiting for %s (%ds)"):format(tostring(SB.selected), math.floor(tick() - SB.waitSince)))
         return
     end
 
     local sys = ReplicatedStorage:FindFirstChild("System")
     local remote = sys and sys:FindFirstChild("Summon")
-    local npc = sbFindNpc(SB.selected)
-    if not remote or not npc then
-        sbStatus(remote and "Summon NPC not found - retrying" or "Summon remote not found")
-        return
+    if not remote then sbStatus("Summon remote not found"); return end
+
+    -- FAST path (same idea as Auto Boss Giorno): ONE packet per round, sent the moment there is no boss, straight from
+    -- where we stand (no TP, no 0.6s wait, no waiting for the game's own auto-respawn delay). Only when the server
+    -- ignored the packet twice do we go next to the NPC (and then keep doing that for this boss).
+    local function fire()
+        SB.sentBoss = SB.selected -- Auto OFF packet is sent when the toggle goes OFF
+        SB.spawnAtFire = SB.spawnSeq
+        pcall(function() remote:FireServer(SB.selected, SB_SUMMON_FLAG) end)
+        local t = tick()
+        while cur() and tick() - t < 2.5 do
+            if SB.spawnSeq > SB.spawnAtFire or SB.find() then return true end
+            task.wait(0.05)
+        end
+        return false
     end
-    SB.busy = true
-    SB.farmMob = nil
-    currentTarget, bossLocked = nil, false
-    root.CFrame = CFrame.new(npcPosition(npc) + Vector3.new(0, 3, 6))
-    holdCFrame = root.CFrame
-    task.wait(0.6)
-    if cur() then
-        SB.sentBoss = SB.selected
-        remote:FireServer(SB.selected, SB_SUMMON_FLAG)
-        SB.armedGen, SB.waitSince = gen, tick()
+
+    SB.near = SB.near or {}
+    local spawned
+    local npc = (SB.near[SB.selected] or SB.tries >= 2) and sbFindNpc(SB.selected) or nil
+    if npc then
+        sbStatus("Summoning " .. tostring(SB.selected) .. " (next to the NPC)...")
+        SB.busy = true
+        SB.farmMob = nil
+        currentTarget, bossLocked = nil, false
+        root.CFrame = CFrame.new(npcPosition(npc) + Vector3.new(0, 3, 6))
+        task.wait(0.35)
+        spawned = cur() and fire()
+        SB.busy = false
+        if spawned and SB.tries >= 2 then SB.near[SB.selected] = true end -- far packets were ignored, near ones work
+    else
+        sbStatus("Summoning " .. tostring(SB.selected) .. "...")
+        spawned = fire()
     end
-    SB.busy = false
+    if not cur() then return end
+    if spawned then
+        SB.tries, SB.waitSince = 0, tick() -- the 30s no-boss timeout restarts from a good summon
+    else
+        SB.tries = math.min(SB.tries + 1, 3)
+        SB.cooldownUntil = tick() + 1
+    end
 end
 
 function SB.run(gen)
@@ -4529,7 +4711,7 @@ end
 
 local function giStep(gen)
     local function cur() return GI.enabled and GI.gen == gen end
-    if VON.enabled or SB.enabled or WOU.enabled or HL.enabled or GYU.enabled or DUO.enabled or GZ.enabled then giStatus("Turn off the other Auto Boss toggles first"); return end
+    if VON.enabled or SB.enabled or LU.enabled or WOU.enabled or HL.enabled or GYU.enabled or DUO.enabled or GZ.enabled then giStatus("Turn off the other Auto Boss toggles first"); return end
     local boss = GI.find()
     if boss then
         GI.state = "fighting"; GI.tries = 0
@@ -4662,6 +4844,211 @@ end
 
 end
 do
+-- ================= AUTO BOSS LUFFY (GEAR5) =================
+-- Summon (from the scan/recorder log): take 1 Sun + 1 Cloud out of the inventory (Inventory:InvokeServer("Remove", item, 1)
+-- puts them in the Backpack), then click the ClickDetector of Workspace.NPC.LuffyNPC: the server consumes both tools.
+-- No Sun / Cloud -> Auto Boss "Cloud Pirate" until both are owned. No exchange step here (Auto Rank does the buying).
+local function luStatus(m) if LU.setStatus and m ~= LU.lastMsg then LU.lastMsg = m; LU.setStatus(m) end end
+
+local function luIsBoss(o)
+    if not o:IsA("Model") or o:FindFirstChildOfClass("Humanoid") == nil then return false end
+    if Players:GetPlayerFromCharacter(o) then return false end
+    local npcs = Workspace:FindFirstChild("NPC")
+    if npcs and o:IsDescendantOf(npcs) then return false end
+    local n = o.Name:lower()
+    if n:find("npc", 1, true) or n:find("summon", 1, true) then return false end
+    return (n:find("luffy", 1, true) or n:find("gear5", 1, true) or n:find("gear 5", 1, true) or n:find("nika", 1, true)) ~= nil
+end
+
+local luCache, luScanAt = nil, 0
+function LU.find()
+    if luCache and isAliveModel(luCache) then return luCache end
+    luCache = nil
+    if tick() - luScanAt < 0.3 then return nil end
+    luScanAt = tick()
+    local function ok(o) return luIsBoss(o) and isAliveModel(o) and getMobPart(o) ~= nil end
+    local mr = getMobsRoot()
+    if mr then for _, o in ipairs(mr:GetDescendants()) do if ok(o) then luCache = o; return o end end end
+    for _, o in ipairs(Workspace:GetChildren()) do if ok(o) then luCache = o; return o end end
+    return nil
+end
+
+local luWatched = setmetatable({}, { __mode = "k" })
+table.insert(conns, Workspace.DescendantAdded:Connect(function(o)
+    if not LU.enabled then return end
+    pcall(function()
+        local m = o:IsA("Humanoid") and o.Parent or (o:IsA("Model") and o) or nil
+        if m and m:IsA("Model") and not luWatched[m] and luIsBoss(m) then
+            luWatched[m] = true
+            LU.spawnSeq = LU.spawnSeq + 1 -- counted even if it dies in <1s
+        end
+    end)
+end))
+
+-- Cloud Pirate route: the normal Auto Boss with only "Cloud Pirate" selected (the user's own choice is restored afterwards)
+function LU.cpOn()
+    if LU.cp then return end
+    LU.cp = true
+    LU.prevBoss, LU.prevAuto = CONFIG.BossNames, CONFIG.AutoBoss
+    CONFIG.BossNames = { "Cloud Pirate" }
+    CONFIG.AutoBoss = true
+    lastBossSelection, lastBossName = "", nil
+end
+function LU.cpOff()
+    if not LU.cp then return end
+    LU.cp = false
+    CONFIG.AutoBoss, CONFIG.BossNames = LU.prevAuto == true, LU.prevBoss or {}
+    currentTarget, bossLocked, farmEngaged = nil, false, false
+end
+
+local function luTool(name)
+    for _, h in ipairs({ getBackpack(), LP.Character }) do
+        local t = h and h:FindFirstChild(name)
+        if t and t:IsA("Tool") then return t end
+    end
+end
+local function luTakeOut(name)
+    if luTool(name) then return true end
+    if itemCount(name) < 1 then return false end
+    local remote = getInvRemote()
+    if not remote then return false end
+    invokeTimeout(remote, 5, "Remove", name, 1)
+    local t = tick()
+    while tick() - t < 3 do
+        if luTool(name) then return true end
+        task.wait(0.1)
+    end
+    return luTool(name) ~= nil
+end
+local function luNpc()
+    local f = Workspace:FindFirstChild("NPC")
+    if not f then return nil end
+    local n = f:FindFirstChild("LuffyNPC")
+    if n then return n end
+    for _, c in ipairs(f:GetChildren()) do -- renamed NPC: find it by its sign text
+        for _, d in ipairs(c:GetDescendants()) do
+            if d:IsA("TextLabel") and d.Text:lower():find("summon luffy", 1, true) then return c end
+        end
+    end
+end
+
+local function luStep(gen)
+    local function cur() return LU.enabled and LU.gen == gen end
+    if VON.enabled or SB.enabled or GI.enabled or WOU.enabled or HL.enabled or GYU.enabled or DUO.enabled or GZ.enabled then
+        luStatus("Turn off the other Auto Boss toggles first"); return
+    end
+    local sun, cloud = itemCount("Sun"), itemCount("Cloud")
+    local info = (" | Sun %d | Cloud %d | Sun Tokens %d"):format(sun, cloud, dataValue("SunTokens"))
+    local boss = LU.find()
+    if boss then
+        LU.cpOff()
+        LU.state = "fighting"; LU.tries = 0
+        luStatus("Fighting " .. boss.Name .. info)
+        return
+    end
+    if LU.state == "fighting" then
+        LU.state = "idle"; LU.cooldownUntil = tick() + 1.5 -- let the item counts refresh
+        luStatus("Boss defeated - next round" .. info)
+        return
+    end
+    if LU.state == "pending" then
+        if LU.spawnSeq > LU.spawnAtFire then
+            LU.state = "idle"; LU.cooldownUntil = tick() + 1
+            luStatus("Boss killed instantly - next round")
+            return
+        end
+        if tick() - LU.pendingAt < 15 then luStatus("Summoned - waiting for the boss..." .. info); return end
+        LU.state = "idle"; LU.cooldownUntil = tick() + 2
+        luStatus("Boss did not appear - rechecking")
+        return
+    end
+    -- no Sun / Cloud: fight Cloud Pirate until both are owned
+    if sun < 1 or cloud < 1 then
+        LU.cpOn()
+        luStatus("Missing Sun/Cloud - fighting Cloud Pirate" .. info)
+        return
+    end
+    LU.cpOff()
+    if tick() < LU.cooldownUntil then return end
+    if LU.tries >= 3 then
+        luStatus("Summon failed 3 times - pausing 10s")
+        LU.tries = 0; LU.cooldownUntil = tick() + 10
+        return
+    end
+    local hum = LP.Character and LP.Character:FindFirstChildOfClass("Humanoid")
+    if not getMyRoot() or not hum or hum.Health <= 0 then return end
+    if not fireclickdetector then luStatus("Executor has no fireclickdetector"); LU.cooldownUntil = tick() + 5; return end
+
+    local ok, err = pcall(function()
+        local npc = luNpc()
+        local cd = npc and npc:FindFirstChildWhichIsA("ClickDetector", true)
+        if not cd then luStatus("Luffy summon NPC not found"); LU.cooldownUntil = tick() + 3; return end
+        LU.busy = true
+        luStatus("Taking Sun + Cloud out of the inventory..." .. info)
+        if not (luTakeOut("Sun") and luTakeOut("Cloud")) then
+            LU.tries += 1; LU.cooldownUntil = tick() + 2
+            luStatus("Could not take Sun / Cloud out - retry " .. LU.tries .. "/3")
+            return
+        end
+        if not cur() then return end
+        local root = getMyRoot()
+        if not root then return end
+        holdCFrame = nil
+        root.AssemblyLinearVelocity = Vector3.zero
+        root.CFrame = CFrame.new(npcPosition(npc) + Vector3.new(0, 3, 6))
+        task.wait(0.6)
+        if not cur() then return end
+        luStatus("Summoning Luffy (Gear5)..." .. info)
+        LU.spawnAtFire = LU.spawnSeq
+        fireclickdetector(cd) -- ONE click, exactly what the player does
+        local t, spawned = tick(), false
+        while cur() and tick() - t < 6 do
+            if LU.spawnSeq > LU.spawnAtFire or LU.find() then spawned = true; break end
+            task.wait(0.1)
+        end
+        if not cur() then return end
+        local consumed = luTool("Sun") == nil and luTool("Cloud") == nil -- the server took both tools
+        if spawned or consumed then
+            LU.state = "pending"; LU.pendingAt = tick(); LU.tries = 0
+        else
+            LU.tries += 1; LU.cooldownUntil = tick() + 2
+            luStatus("Summon not accepted (nothing consumed) - retry " .. LU.tries .. "/3")
+        end
+    end)
+    if LU.gen == gen then LU.busy = false end
+    if not ok then luStatus("Error: " .. tostring(err)); LU.cooldownUntil = tick() + 2 end
+end
+
+function LU.run(gen)
+    LU.beat = tick()
+    while alive and LU.enabled and LU.gen == gen do
+        task.wait(0.15)
+        LU.beat = tick()
+        local ok, err = pcall(luStep, gen)
+        if not ok then
+            if LU.gen == gen then LU.busy = false end
+            luStatus("Error: " .. tostring(err)); task.wait(1)
+        end
+    end
+end
+
+task.spawn(function()
+    while alive do
+        task.wait(0.3)
+        if LU.enabled then
+            if LU.runGen ~= LU.gen then
+                LU.runGen = LU.gen
+                task.spawn(LU.run, LU.gen)
+            elseif tick() - LU.beat > 15 then
+                LU.gen = LU.gen + 1; LU.busy = false; LU.state = "idle"; LU.tries = 0
+                bossLocked = false; currentTarget = nil
+            end
+        end
+    end
+end)
+
+end
+do
 -- ================= AUTO BOSS WoU (own toggle; direct summon packet, no NPC/GUI) =================
 -- idle -> materials missing? farm them on their island -> ONE summon packet -> verify what the server consumed
 --      -> pending -> fighting -> idle. Never fires while a boss is alive or pending, never re-fires once the
@@ -4714,7 +5101,7 @@ end
 
 local function wouStep(gen)
     local function cur() return WOU.enabled and WOU.gen == gen end
-    if VON.enabled or SB.enabled or GI.enabled or HL.enabled or GYU.enabled or DUO.enabled or GZ.enabled then wouStatus("Turn off the other Auto Boss toggles first"); return end
+    if VON.enabled or SB.enabled or GI.enabled or LU.enabled or HL.enabled or GYU.enabled or DUO.enabled or GZ.enabled then wouStatus("Turn off the other Auto Boss toggles first"); return end
     local boss = WOU.find()
     if boss then
         WOU.state = "fighting"; WOU.tries = 0
@@ -4902,7 +5289,7 @@ end
 
 local function hlStep(gen)
     local function cur() return HL.enabled and HL.gen == gen end
-    if VON.enabled or SB.enabled or GI.enabled or WOU.enabled or GYU.enabled or DUO.enabled or GZ.enabled then hlStatus("Turn off the other Auto Boss toggles first"); return end
+    if VON.enabled or SB.enabled or GI.enabled or LU.enabled or WOU.enabled or GYU.enabled or DUO.enabled or GZ.enabled then hlStatus("Turn off the other Auto Boss toggles first"); return end
     local boss = HL.find()
     if boss then
         HL.state = "fighting"; HL.tries = 0
@@ -5089,7 +5476,7 @@ end
 
 local function gyuStep(gen)
     local function cur() return GYU.enabled and GYU.gen == gen end
-    if VON.enabled or SB.enabled or GI.enabled or WOU.enabled or HL.enabled or DUO.enabled or GZ.enabled then gyuStatus("Turn off the other Auto Boss toggles first"); return end
+    if VON.enabled or SB.enabled or GI.enabled or LU.enabled or WOU.enabled or HL.enabled or DUO.enabled or GZ.enabled then gyuStatus("Turn off the other Auto Boss toggles first"); return end
     local boss = GYU.find()
     if boss then
         GYU.state = "fighting"; GYU.tries = 0
@@ -6470,6 +6857,8 @@ local function stopStages()
     stopHoly()
     if bossFarm then bossFarm(false) end
     if R.bossOn and BOSSAUTO.SB then BOSSAUTO.SB.off() end
+    if R.luOn and BOSSAUTO.LU then BOSSAUTO.LU.off() end
+    R.luOn = false
     farm(false)
     if R.opening and CONFIG.openRaid then CONFIG.openRaid(false) end
     if R.raiding and CONFIG.raidOn then CONFIG.raidOn(false) end
@@ -6532,9 +6921,12 @@ local REQ = {
 }
 -- own table = one local register (the chunk is close to the 200 local limit)
 local RK = {
-    SUPPORTED = { ["Sukuna Finger"] = true, ["Instakill Sword"] = true, ["Six Eye"] = true, Gokumonkyo = true },
-    ITEM_FOR = { Finger = "Sukuna Finger", Instakill = "Instakill Sword", SixEye = "Six Eye", Goku = "Gokumonkyo" },
-    ORDER = { "Gems", "BP", "Holy", "Finger", "Instakill", "SixEye", "Goku" },
+    SUPPORTED = { ["Sun God Fruit"] = true, ["Sukuna Finger"] = true, ["Instakill Sword"] = true, ["Six Eye"] = true, Gokumonkyo = true, Hogyoku = true, ["UI Core"] = true },
+    ITEM_FOR = { Finger = "Sukuna Finger", Instakill = "Instakill Sword", Hogyoku = "Hogyoku", SixEye = "Six Eye", Goku = "Gokumonkyo", UI = "UI Core", Sun = "Sun God Fruit" },
+    ORDER = { "Gems", "BP", "Holy", "Finger", "Instakill", "Hogyoku", "SixEye", "Goku", "UI", "Sun" },
+    UI_BP = 5000, -- BP per UI Core (Rush points)
+    SUN_COST = 25000, -- Sun Tokens (Data.SunTokens) per Sun God Fruit
+    RUSH_BATCH = 100, -- max Rush Tickets farmed before each Rush raid (big BP goals are done in several raids)
 }
 
 local function num(folder, name)
@@ -6610,7 +7002,7 @@ local function rushLoop(goal)
     local tickets, bp = itemCount("Rush Ticket"), num("Data", "BP")
     -- smart plan: tickets = missing BP / learned BP per ticket (first run uses the textbox value)
     local need = math.max(1, math.ceil(math.max(0, goal - bp) / BP_PER_TICKET))
-    if tickets >= need then
+    if tickets >= math.min(need, RK.RUSH_BATCH) then
         farm(false)
         queueReload()
         R.kind, R.opening, R.goal, R.tkAtOpen, R.bpAtOpen = "Rush", true, goal, tickets, bp
@@ -6620,7 +7012,7 @@ local function rushLoop(goal)
     end
     farm(true, "Chinese Warrior")
     ensureIsland("Rush Island")
-    status(("Farming Chinese Warrior | Rush Ticket %d/%d | BP %d/%d%s"):format(tickets, need, bp, goal,
+    status(("Farming Chinese Warrior | Rush Ticket %d/%d | BP %d/%d%s"):format(tickets, math.min(need, RK.RUSH_BATCH), bp, goal,
         (" | ~%d BP/ticket"):format(BP_PER_TICKET)))
 end
 
@@ -6738,13 +7130,14 @@ function RK.shopKeys(item, key)
     return list
 end
 
-function RK.buy(item, qty, key)
+function RK.buy(item, qty, key, cur)
+    cur = cur or "RP"
     for _, k in ipairs(RK.shopKeys(item, key)) do
-        local before, rpBefore = itemCount(item), num("Data", "RP")
+        local before, curBefore = itemCount(item), num("Data", cur)
         pcall(function() ReplicatedStorage.System.RaidShop:FireServer(k, qty) end)
         local t = tick()
-        repeat task.wait(0.25) until itemCount(item) > before or num("Data", "RP") < rpBefore or tick() - t > 2
-        if itemCount(item) > before or num("Data", "RP") < rpBefore then
+        repeat task.wait(0.25) until itemCount(item) > before or num("Data", cur) < curBefore or tick() - t > 2
+        if itemCount(item) > before or num("Data", cur) < curBefore then
             R.shopKey[item], R.buyFail = k, 0
             return true
         end
@@ -6798,9 +7191,74 @@ end
 function RK.fingerStage(req)
     RK.itemStage({ item = "Sukuna Finger", want = req.items["Sukuna Finger"] or 1, cost = 5, boss = "Sukuna", orb = "Curse Orb", claim = true })
 end
-function RK.instakillStage(req)
-    RK.itemStage({ item = "Instakill Sword", want = req.items["Instakill Sword"] or 1, cost = 15, boss = "Aizen", orb = "Hollow Orb", claim = true })
+function RK.instakillStage(req) -- Raid Point only (no Aizen boss any more)
+    RK.itemStage({ item = "Instakill Sword", want = req.items["Instakill Sword"] or 1, cost = 15, claim = true })
 end
+-- Hogyoku: Aizen boss while you own a Hollow Orb (Guarantee is checked every tick, also while fighting),
+-- no Hollow Orb -> Raid Point route (20 Raid Point per Hogyoku)
+function RK.hogyokuStage(req)
+    RK.itemStage({ item = "Hogyoku", want = req.items["Hogyoku"] or 1, cost = 20, key = "Hogyoku", boss = "Aizen", orb = "Hollow Orb", claim = true })
+end
+-- BP still needed for the missing UI Core (5000 BP each)
+function RK.uiBP(req)
+    local want = req.items["UI Core"]
+    return want and math.max(0, want - itemCount("UI Core")) * RK.UI_BP or 0
+end
+-- UI Core: Rush raids for BP, then buy at the BP shop (5000 BP each), keeping the BP the rank up needs
+function RK.uiStage(req)
+    if R.opening then return status("Opening Rush gate...") end
+    local item = "UI Core"
+    local have = itemCount(item)
+    local need = math.max(1, (req.items[item] or 1) - have)
+    local bp = num("Data", "BP")
+    if (R.buyFail or 0) >= 3 then
+        return finish("Cannot buy UI Core with BP: shop entry not found (send me a BP shop scan)")
+    end
+    local can = math.min(need, math.floor(math.max(0, bp - req.bp) / RK.UI_BP))
+    if can >= 1 then
+        farm(false)
+        tpTo(npcPos("BPShop", Vector3.new(661.6, 15.3, 1639.5)))
+        task.wait(0.5)
+        spend(("buy UI Core x%d (BP %d)"):format(can, bp), function() RK.buy(item, can, "UI Core", "BP") end)
+        task.wait(1)
+        return
+    end
+    rushLoop(RK.UI_BP * need + req.bp)
+end
+-- Sun God Fruit: buy at the Sun Shop with Sun Tokens (25000 each). Not enough tokens -> Auto Boss Luffy (Gear5)
+-- (summons with 1 Sun + 1 Cloud, no Sun/Cloud -> fights Cloud Pirate by itself) until the tokens are there
+function RK.sunStage(req)
+    local item = "Sun God Fruit"
+    local have = itemCount(item)
+    local need = math.max(1, (req.items[item] or 1) - have)
+    local tokens = num("Data", "SunTokens")
+    if (R.buyFail or 0) >= 3 then
+        return finish("Cannot buy Sun God Fruit with Sun Tokens: shop entry not found (send me a scan)")
+    end
+    local can = math.min(need, math.floor(tokens / RK.SUN_COST))
+    if can >= 1 then
+        if R.luOn then BOSSAUTO.LU.off(); R.luOn = false end
+        farm(false)
+        tpTo(npcPos("SunShop", Vector3.new(-2485.6, 10.7, 119.0)))
+        task.wait(0.5)
+        for _ = 1, can do
+            if not spend(("buy Sun God Fruit (Sun Tokens %d)"):format(num("Data", "SunTokens")), function()
+                RK.buy(item, 1, "Sun God Fruit", "SunTokens")
+            end) then break end
+            task.wait(0.5)
+        end
+        return
+    end
+    if not R.luOn then
+        for _, m in pairs(BOSSAUTO) do if m.isOn() then m.off() end end
+        CONFIG.AutoFarm, CONFIG.AutoBoss, currentTarget = false, false, nil
+        BOSSAUTO.LU.on()
+        R.luOn = true
+    end
+    status(("Sun God Fruit %d/%d | Sun Tokens %d/%d | Sun %d | Cloud %d | Luffy (Gear5) boss"):format(
+        have, req.items[item] or 1, tokens, RK.SUN_COST * need, itemCount("Sun"), itemCount("Cloud")))
+end
+
 function RK.sixStage(req)
     RK.itemStage({ item = "Six Eye", want = req.items["Six Eye"] or 1, cost = RP_COST, key = "Six Eye2" })
 end
@@ -6838,7 +7296,7 @@ local STAGES = {
         bossFarm(true)
         status(("Gems %d/%d | farming bosses"):format(num("Data", "Gems"), req.gems))
     end,
-    BP = function(req) rushLoop(req.bp) end,
+    BP = function(req) rushLoop(req.bp + RK.uiBP(req)) end,
     Holy = function(req)
         bossFarm(true)
         if not R.holy then R.holy, R.idleSince = true, tick(); CONFIG.farmItem("Holy Fragment") end
@@ -6856,8 +7314,11 @@ local STAGES = {
     end,
     Finger = RK.fingerStage,
     Instakill = RK.instakillStage,
+    Hogyoku = RK.hogyokuStage,
     SixEye = RK.sixStage,
     Goku = gokuStage,
+    UI = RK.uiStage,
+    Sun = RK.sunStage,
 }
 
 local function learnRate() -- measure points gained per ticket spent in this raid, used to plan the next one
