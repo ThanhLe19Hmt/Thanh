@@ -2533,6 +2533,27 @@ local function pressRaidStart()
     end
 end
 
+-- game's "Auto Skip" button: ON state = AutoSkip.ON UIGradient.Enabled; click only while it is OFF
+local skipTries, lastSkipClick = 0, 0
+local function ensureAutoSkip()
+    local pg = LP:FindFirstChildOfClass("PlayerGui")
+    local gui = pg and pg:FindFirstChild("Raid")
+    local btn = gui and gui:FindFirstChild("AutoSkip")
+    if not (btn and btn.Visible) then return end
+    local on
+    for _, c in ipairs(btn:GetChildren()) do
+        if c.Name == "ON" and c:IsA("UIGradient") then on = c.Enabled end
+    end
+    if on ~= false then skipTries = 0; return end
+    if skipTries >= 3 or tick() - lastSkipClick < 2 then return end
+    skipTries, lastSkipClick = skipTries + 1, tick()
+    if firesignal then
+        pcall(firesignal, btn.MouseButton1Click)
+    elseif getconnections then
+        for _, c in ipairs(getconnections(btn.MouseButton1Click)) do pcall(function() c:Fire() end) end
+    end
+end
+
 local function raidStep()
     local raid = Workspace:FindFirstChild("Raid")
     local started = raid and raid:GetAttribute("Started") == true
@@ -2595,6 +2616,7 @@ task.spawn(function()
         if not CASTLE.enabled and raidFarmActive then setRaidFarm(false) end
         if CASTLE.enabled then
             if game.PlaceId == CASTLE.RAID_PLACE then
+                if CASTLE.autoSkip ~= false then pcall(ensureAutoSkip) end
                 local ok, err = pcall(raidStep)
                 if not ok then castleStatus("Raid error: " .. tostring(err)) end
             else
@@ -3099,6 +3121,7 @@ if not IN_RAID_MAP then
     bossAutoEntry("GYU", "Auto Boss Gyutaro", GYU)
     bossAutoEntry("DUO", "Auto Crimson + Ragna", DUO)
     bossAutoEntry("GZ", "Auto Godzilla", GZ)
+    BOSSAUTO.SB.on = function(boss) SB.selected = boss; BOSS_IMPL.SB.on() end -- used by Auto Rank
     local BOSS_LIST = {"Speed", "Doraemon", "Rune User1", "Rune User2", "Rune User3", "Key Man", "Beast Warriors", "Cloud Pirate", "Akaza", "Itachi", "Clover Man", "Vergil", "Spaceship"}
     local bossStatusPara = s2:Paragraph({Title = "Boss spawn", Content = "Scanning..."})
     local BOSS_PREVIEW = 5 -- number of bosses shown while collapsed
@@ -3243,7 +3266,9 @@ if not IN_RAID_MAP then
         ["Castle"] = { item = "Castle Ticket", part = "TowerRaidPart", spot = Vector3.new(-3608, 13.9, 1201.4), npc = "TowerRaidSummon" },
         ["Rush"] = { item = "Rush Ticket", part = "BossRushPart", npc = "BossRushNPC" },
     }
-    local GATE = { enabled = false, selected = "Raid", fails = 0, gen = 0 }
+    local GATE = { enabled = false, selected = "Raid", fails = 0, gen = 0, lockUntil = 0 }
+    local LOCK_SEC = 90 -- after the gate opened / ticket used: wait for the game to teleport us, never open a second one
+    pcall(function() LP.OnTeleport:Connect(function() GATE.lockUntil = math.huge end) end)
     local para
     local function status(m) if para and m ~= GATE.msg then GATE.msg = m; para:SetContent(m) end end
 
@@ -3267,6 +3292,7 @@ if not IN_RAID_MAP then
         -- gate already open: stand in it until the game teleports us
         local gate = Workspace:FindFirstChild(g.part)
         if gate then
+            GATE.lockUntil = os.clock() + LOCK_SEC
             GATE.fails = 0
             holdCFrame = nil
             if (root.Position - gate.Position).Magnitude > 5 then root.CFrame = CFrame.new(gate.Position + Vector3.new(0, 3, 0)) end
@@ -3274,6 +3300,8 @@ if not IN_RAID_MAP then
             status("Gate open - waiting to enter the raid")
             return
         end
+
+        if os.clock() < GATE.lockUntil then status("Gate used - waiting for the teleport (no new ticket)"); return end
 
         local tool = findTool(g.item)
         if not tool then
@@ -3315,6 +3343,11 @@ if not IN_RAID_MAP then
         local t = os.clock()
         while GATE.enabled and gen == GATE.gen and os.clock() - t < 8 do
             if Workspace:FindFirstChild(g.part) then return end
+            if not findTool(g.item) then -- ticket consumed: the game is sending us in
+                GATE.lockUntil = os.clock() + LOCK_SEC
+                status("Ticket used - waiting for the teleport")
+                return
+            end
             task.wait(0.2)
         end
         GATE.fails += 1
@@ -3343,20 +3376,25 @@ if not IN_RAID_MAP then
         if GATES[v] then GATE.selected, GATE.fails, GATE.gen = v, 0, GATE.gen + 1 end
     end})
     s1:Toggle({Title = "Auto Open Gate", Id = "GATE_ENABLED", Value = false, Callback = function(v)
-        GATE.enabled, GATE.fails, GATE.gen = v, 0, GATE.gen + 1
+        GATE.enabled, GATE.fails, GATE.gen, GATE.lockUntil = v, 0, GATE.gen + 1, 0
         if v then -- keep Auto Store from putting the tickets back
             for _, g in pairs(GATES) do STORE.skip[g.item] = true end
         end
         status(v and "ON" or "OFF")
     end})
     para = s2:Paragraph({Title = "Raid Gate", Content = "OFF"})
+    CONFIG.openRaid = function(on, kind) -- used by Auto Rank
+        kind = (kind and GATES[kind]) and kind or "Raid"
+        GATE.selected, GATE.enabled, GATE.fails, GATE.gen, GATE.lockUntil = kind, on, 0, GATE.gen + 1, 0
+        if on then STORE.skip[GATES[kind].item] = true end
+    end
 end
 
 if IN_RAID_MAP then
     local page = tabMain:CreatePage("Auto ALL Raid")
     local s1 = page:CreateSection("⚔️ Auto ALL Raid", "Left")
     local s2 = page:CreateSection("📊 Status", "Right")
-    s1:Toggle({Title = "Auto ALL Raid", Id = "CASTLE_ENABLED", Value = false, Callback = function(v)
+    local raidTog = s1:Toggle({Title = "Auto ALL Raid", Id = "CASTLE_ENABLED", Value = false, Callback = function(v)
         CASTLE.enabled = v
         if not v then setRaidFarm(false) end
         if v then STORE.skip["Castle Ticket"] = true end -- preserve tickets for Auto Replay
@@ -3365,7 +3403,15 @@ if IN_RAID_MAP then
     s1:Toggle({Title = "Auto Replay (until out of tickets)", Id = "CASTLE_REPLAY", Value = true, Callback = function(v)
         CASTLE.autoReplay = v
     end})
+    s1:Toggle({Title = "Auto Skip Wave", Id = "CASTLE_AUTOSKIP", Value = true, Callback = function(v)
+        CASTLE.autoSkip = v
+    end})
     castlePara = s2:Paragraph({Title = "Auto ALL Raid", Content = "OFF"})
+    CONFIG.raidOn = function(on) -- used by Auto Rank
+        CASTLE.enabled = on
+        if not on then setRaidFarm(false) end
+        setTog(CONFIG.togRef("Auto ALL Raid", raidTog), on)
+    end
 end
 
 end
@@ -6274,6 +6320,18 @@ if not IN_RAID_MAP then
         end
     end
 
+    local userSelected
+    CONFIG.farmItem = function(name) -- used by Auto Rank; nil = stop and restore the user's choice
+        if name then
+            userSelected = userSelected or ITEM.selected
+            ITEM.selected, ITEM.pick, ITEM.enabled = { name }, nil, true
+        else
+            ITEM.selected, userSelected = userSelected or ITEM.selected, nil
+            ITEM.enabled, ITEM.pick, ITEM.target = false, nil, nil
+            currentTarget, bossLocked, farmEngaged = nil, false, false
+        end
+    end
+
     local page = ITEM.page
     local s1 = page:CreateSection("🎁 Auto Farm Items", "Left")
     para = s1:Paragraph({Title = "Item status", Content = "Loading drop list..."})
@@ -6309,6 +6367,700 @@ if not IN_RAID_MAP then
     end)
 end
 
+end
+do
+-- ===================== AUTO RANK SILVER (Bronze -> Silver) =====================
+local HttpService = game:GetService("HttpService")
+local STATE_FILE = "MarvenRiz_AutoRank.json"
+local SCRIPT_URL = "https://raw.githubusercontent.com/ThanhLe19Hmt/Thanh/refs/heads/main/ScriptALL/Jood%20Piece.lua" -- reloaded after a map change
+local NEED = 5
+local R = { active = false, test = true, sim = 0, base = 0, skipBoss = false, holySim = -1, holyBase = 0,
+    mode = "silver", rushN = 10, force = "none", spend = false, sixRaided = false }
+local para, queued
+local bossFarm -- defined in the Gold section
+
+local function status(m)
+    local full = R.unsup and (m .. "\n" .. R.unsup) or m
+    if para and full ~= R.msg then R.msg = full; para:SetContent(full) end
+end
+
+local function save()
+    if writefile then
+        pcall(writefile, STATE_FILE, HttpService:JSONEncode({ active = R.active, test = R.test, sim = R.sim, base = R.base, skipBoss = R.skipBoss,
+            mode = R.mode, rushN = R.rushN, force = R.force, spend = R.spend, kind = R.kind, sixBase = R.sixBase, sixBudget = R.sixBudget,
+            sixNeed = R.sixNeed, sixAtOpen = R.sixAtOpen, sixRaided = R.sixRaided,
+            goal = R.goal, tkAtOpen = R.tkAtOpen, bpAtOpen = R.bpAtOpen, rpAtOpen = R.rpAtOpen, bpRate = R.bpRate, rpRate = R.rpRate, rItem = R.rItem, rCost = R.rCost, sel = R.sel, t = os.time() }))
+    end
+end
+pcall(function()
+    local d = HttpService:JSONDecode(readfile(STATE_FILE))
+    R.test, R.sim, R.base, R.skipBoss = d.test, d.sim, d.base, d.skipBoss
+    R.mode, R.rushN, R.force, R.spend = d.mode or "silver", d.rushN or 10, d.force or "none", d.spend == true
+    R.kind, R.sixBase, R.sixBudget, R.sixNeed, R.sixAtOpen, R.sixRaided = d.kind, d.sixBase, d.sixBudget, d.sixNeed, d.sixAtOpen, d.sixRaided == true
+    R.goal, R.tkAtOpen, R.bpAtOpen, R.rpAtOpen, R.bpRate, R.rpRate = d.goal, d.tkAtOpen, d.bpAtOpen, d.rpAtOpen, d.bpRate, d.rpRate
+    R.rItem, R.rCost, R.sel = d.rItem, d.rCost, d.sel
+    if d.mode == "gold" then R.mode, R.sel = "auto", "Gold" end -- old saves
+    -- resume only a fresh run (reloaded by queue_on_teleport after a map change)
+    R.active = d.active == true and (os.time() - (d.t or 0)) < 900
+end)
+R.test, R.sim, R.skipBoss, R.force, R.spend = false, 0, false, "none", false -- test options removed from the UI
+
+local function fingers() -- test mode: simulated start amount + what was really gained since ON
+    local n = itemCount("Sukuna Finger")
+    if R.test then return R.sim + math.max(0, n - R.base) end
+    return n
+end
+
+local function queueReload()
+    local q = queue_on_teleport or (syn and syn.queue_on_teleport) or (fluxus and fluxus.queue_on_teleport)
+    if queued or not q then return q ~= nil end
+    queued = true
+    q(([[
+        repeat task.wait() until game:IsLoaded()
+        if game.PlaceId == %.0f or game.PlaceId == %.0f then task.wait(3); loadstring(game:HttpGet(%q))() end
+    ]]):format(CASTLE.RAID_PLACE, CASTLE.MAIN_PLACE, SCRIPT_URL))
+    return true
+end
+
+local function farm(on, mob)
+    if on then
+        CONFIG.AutoFarm = true
+        setTargetMobName(mob or "Red Orc")
+    elseif R.farming then
+        CONFIG.AutoFarm, currentTarget, farmEngaged = false, nil, false
+    end
+    R.farming = on
+end
+
+local function holyCount()
+    local n = itemCount("Holy Fragment")
+    if R.test and R.holySim >= 0 then return R.holySim + math.max(0, n - R.holyBase) end
+    return n
+end
+
+local function stopHoly()
+    if R.holy and CONFIG.farmItem then CONFIG.farmItem(nil) end
+    R.holy = false
+end
+
+-- farm every mob/boss that drops Holy Fragment; hop islands while none is alive
+local function holyStep(n)
+    if not R.holy then
+        for _, m in pairs(BOSSAUTO) do if m.isOn() then m.off() end end
+        CONFIG.AutoFarm, CONFIG.AutoBoss, currentTarget = false, false, nil
+        R.bossOn, R.bossFailed = false, false
+        farm(false)
+        R.holy, R.idleSince = true, tick()
+        CONFIG.farmItem("Holy Fragment")
+    end
+    if ITEM.pick then
+        R.idleSince = tick()
+    elseif tick() - R.idleSince > 10 then
+        local names = getIslandNames()
+        if #names > 0 then
+            R.island = (R.island or 0) % #names + 1
+            goToIsland(names[R.island])
+        end
+        R.idleSince = tick()
+    end
+    status(("Farming Holy Fragment %d/25 | %s"):format(n, ITEM.pick and ITEM.pick.s.mob or "searching"))
+end
+
+local function stopStages()
+    stopHoly()
+    if bossFarm then bossFarm(false) end
+    if R.bossOn and BOSSAUTO.SB then BOSSAUTO.SB.off() end
+    farm(false)
+    if R.opening and CONFIG.openRaid then CONFIG.openRaid(false) end
+    if R.raiding and CONFIG.raidOn then CONFIG.raidOn(false) end
+    R.bossOn, R.bossFailed, R.opening, R.raiding = false, false, false, false
+    R.orbFarm, R.idleAt = false, nil
+end
+
+local function finish(msg)
+    stopStages()
+    R.active = false
+    save()
+    status(msg)
+end
+
+local function rankUp()
+    local ls, data, inv = LP:FindFirstChild("leaderstats"), LP:FindFirstChild("Data"), LP:FindFirstChild("InvData")
+    local function num(f, n) local v = f and f:FindFirstChild(n); return v and tonumber(v.Value) or 0 end
+    local gems, bp, holy = num(data, "Gems"), num(data, "BP"), num(inv, "Holy Fragment")
+    local info = ("Gems %d/1500 | BP %d/50 | Holy %d/25"):format(gems, bp, holy)
+    if R.test then return finish("[TEST] Enough Sukuna Finger. RankUp NOT sent. " .. info) end
+    if gems < 1500 or bp < 50 or holy < 25 then return finish("Enough Sukuna Finger but missing: " .. info) end
+    local rank = ls and ls:FindFirstChild("Rank")
+    if not (rank and rank.Value == "Bronze") then return finish("Rank is not Bronze") end
+    ReplicatedStorage.System.RankUp:FireServer()
+    finish("RankUp sent (Bronze -> Silver)")
+end
+
+local function leaveRaid()
+    if R.leaving then return end
+    R.leaving = true
+    queueReload() -- the queue from the main map was used up entering the raid: queue again so the script reloads back in the main map
+    save()
+    task.spawn(function()
+        task.wait(3) -- let RankUp / drops reach the server
+        for i = 1, 3 do
+            status("Leaving raid map... (" .. i .. "/3)")
+            pcall(function() game:GetService("TeleportService"):Teleport(CASTLE.MAIN_PLACE, LP) end)
+            task.wait(10)
+        end
+        R.leaving = false
+        status("Could not leave the raid map")
+    end)
+end
+
+-- ===================== AUTO RANK UP GOLD (Gold -> Platinum) =====================
+-- needs: Six Eye x2, Gokumonkyo x1, 5000 Gems, 350 BP, 75 Holy Fragment
+local BOSS_ALL = { "Speed", "Doraemon", "Rune User1", "Rune User2", "Rune User3", "Key Man", "Beast Warriors",
+    "Cloud Pirate", "Akaza", "Itachi", "Clover Man", "Vergil", "Spaceship" }
+local RP_COST = 30 -- Raid Point per Six Eye
+local BP_PER_TICKET = 45 -- one Rush gives about 45-60 BP: plan with the low end so it is never short
+-- rank -> what the rank up needs (Gems / BP / Holy Fragment + items); next = the rank you get
+local REQ = {
+    Bronze   = { gems = 1500,  bp = 50,   holy = 25,  next = "Silver",   items = { ["Sukuna Finger"] = 5 } },
+    Silver   = { gems = 2500,  bp = 150,  holy = 50,  next = "Gold",     items = { ["Sukuna Finger"] = 10, ["Instakill Sword"] = 2 } },
+    Gold     = { gems = 5000,  bp = 350,  holy = 75,  next = "Platinum", items = { ["Six Eye"] = 2, Gokumonkyo = 1 } },
+    Platinum = { gems = 10000, bp = 500,  holy = 100, next = "Diamond",  items = { ["Sukuna Finger"] = 15, Gokumonkyo = 2 } },
+    Diamond  = { gems = 15000, bp = 1500, holy = 125, next = "Immortal", items = { Hogyoku = 20 } },
+    Immortal = { gems = 25000, bp = 3000, holy = 150, next = "Radiant",  items = { ["Six Eye"] = 6, ["Aizen Sword"] = 4 } },
+    Radiant  = { gems = 30000, bp = 5000, holy = 200, next = "Glorious", items = { ["UI Core"] = 5, ["Sun God Fruit"] = 5 } },
+}
+-- own table = one local register (the chunk is close to the 200 local limit)
+local RK = {
+    SUPPORTED = { ["Sukuna Finger"] = true, ["Instakill Sword"] = true, ["Six Eye"] = true, Gokumonkyo = true },
+    ITEM_FOR = { Finger = "Sukuna Finger", Instakill = "Instakill Sword", SixEye = "Six Eye", Goku = "Gokumonkyo" },
+    ORDER = { "Gems", "BP", "Holy", "Finger", "Instakill", "SixEye", "Goku" },
+}
+
+local function num(folder, name)
+    local f = LP:FindFirstChild(folder)
+    local v = f and f:FindFirstChild(name)
+    return v and tonumber(v.Value) or 0
+end
+
+local function npcPos(name, fallback)
+    local f = Workspace:FindFirstChild("NPC")
+    local n = f and f:FindFirstChild(name)
+    if n then
+        local ok, pos = pcall(npcPosition, n)
+        if ok and pos then return pos end
+    end
+    return fallback
+end
+
+local function tpTo(pos)
+    local root = getMyRoot()
+    if not root then return false end
+    holdCFrame = nil
+    root.AssemblyLinearVelocity = Vector3.zero
+    root.CFrame = CFrame.new(pos + Vector3.new(0, 3, 6))
+    return true
+end
+
+local function ensureIsland(name)
+    local isl = LP.Character and LP.Character:GetAttribute("Island")
+    if isl ~= name and tick() - (R.lastTp or 0) > 5 then
+        R.lastTp = tick()
+        goToIsland(name)
+    end
+end
+
+-- remote that costs something (craft / buy / claim): blocked in Test mode unless "allow spending" is on
+local function spend(label, fn)
+    if R.test and not R.spend then status("[TEST] would " .. label .. " (spending is off)"); return false end
+    status(label)
+    pcall(fn)
+    return true
+end
+
+bossFarm = function(on)
+    if on and not R.gBoss then
+        for _, m in pairs(BOSSAUTO) do if m.isOn() then m.off() end end
+        CONFIG.AutoFarm, currentTarget = false, nil
+        R.prevBoss = CONFIG.BossNames
+        CONFIG.BossNames = table.clone(BOSS_ALL)
+        CONFIG.AutoBoss = true
+        lastBossSelection, lastBossName = "", nil
+        R.gBoss = true
+    elseif not on and R.gBoss then
+        CONFIG.AutoBoss, CONFIG.BossNames = false, R.prevBoss or {}
+        currentTarget, bossLocked, farmEngaged = nil, false, false
+        R.gBoss = false
+    end
+end
+
+local function short(stage, req)
+    if R.test and R.force ~= "none" then return stage == R.force end -- test: only the forced stage is "missing"
+    if stage == "Gems" then return num("Data", "Gems") < req.gems end
+    if stage == "BP" then return num("Data", "BP") < req.bp end
+    if stage == "Holy" then return itemCount("Holy Fragment") < req.holy end
+    local item = RK.ITEM_FOR[stage]
+    local want = item and req.items[item]
+    return want ~= nil and itemCount(item) < want
+end
+
+-- Rush Ticket loop: farm Chinese Warrior until R.rushN tickets, open the Rush gate, raid until out of tickets
+local function rushLoop(goal)
+    if R.opening then return status("Opening Rush gate...") end
+    local tickets, bp = itemCount("Rush Ticket"), num("Data", "BP")
+    -- smart plan: tickets = missing BP / learned BP per ticket (first run uses the textbox value)
+    local need = math.max(1, math.ceil(math.max(0, goal - bp) / BP_PER_TICKET))
+    if tickets >= need then
+        farm(false)
+        queueReload()
+        R.kind, R.opening, R.goal, R.tkAtOpen, R.bpAtOpen = "Rush", true, goal, tickets, bp
+        save()
+        CONFIG.openRaid(true, "Rush")
+        return status("Opening Rush gate...")
+    end
+    farm(true, "Chinese Warrior")
+    ensureIsland("Rush Island")
+    status(("Farming Chinese Warrior | Rush Ticket %d/%d | BP %d/%d%s"):format(tickets, need, bp, goal,
+        (" | ~%d BP/ticket"):format(BP_PER_TICKET)))
+end
+
+-- items that are not automated yet, e.g. "Hogyoku 0/20" (reported in the status, never blocks the other stages)
+function RK.unsupported(req)
+    local list = {}
+    for name, n in pairs(req.items) do
+        local have = itemCount(name)
+        if not RK.SUPPORTED[name] and have < n then list[#list + 1] = ("%s %d/%d"):format(name, have, n) end
+    end
+    table.sort(list)
+    return #list > 0 and ("Not supported yet: " .. table.concat(list, ", ")) or nil
+end
+
+-- NPC Guarantee progress, read from the GUI the game keeps up to date: Main.<Item>.Frame.TextLabel1 = "cur/max ..."
+function RK.gua(item)
+    local pg = LP:FindFirstChild("PlayerGui")
+    local g = pg and pg:FindFirstChild("MainGui")
+    g = g and g:FindFirstChild("GUARANTEE")
+    local m = g and g:FindFirstChild("Main")
+    local f = m and m:FindFirstChild(item)
+    local lbl = f and f:FindFirstChild("TextLabel1", true)
+    if lbl and lbl:IsA("TextLabel") then
+        local a, b = lbl.Text:match("(%d+)%s*/%s*(%d+)")
+        if a then return tonumber(a), tonumber(b) end
+    end
+end
+
+function RK.gTxt(item)
+    local cur, max = RK.gua(item)
+    return cur and (" | Guarantee %d/%d"):format(cur, max) or ""
+end
+
+-- claim from the Guarantee when it is ready (remote only, no NPC trip, so it also works while fighting)
+function RK.claim(item)
+    local cur, max = RK.gua(item)
+    if not (cur and max and max > 0 and cur >= max) or tick() - (R.claimAt or 0) < 4 then return end
+    R.claimAt = tick()
+    if spend(("claim %s from Guarantee (%d/%d)"):format(item, cur, max), function()
+        ReplicatedStorage.System.Guarantee:FireServer(item)
+    end) then task.wait(0.5) end
+end
+
+function RK.sbOff()
+    if R.bossOn and BOSSAUTO.SB then BOSSAUTO.SB.off() end
+    R.bossOn = false
+end
+
+-- Summon route: needs 1 main orb (Curse Orb for Sukuna / Hollow Orb for Aizen) + 1 Summon Orb.
+-- No main orb -> not used. No Summon Orb -> farm Summoner on City Island, then summon again.
+-- returns true while this route is busy this tick
+function RK.bossRoute(spec)
+    local boss, orb = spec.boss, spec.orb
+    if tick() < (R.bossBadUntil or 0) then return false end
+    local main, summon = itemCount(orb), itemCount("Summon Orb")
+    if R.bossOn and not SB.enabled then -- Auto Boss Summon paused itself: no boss spawned in 30s
+        R.bossOn, R.bossBadUntil = false, tick() + 60
+        return false
+    end
+    if R.bossOn and SB.selected == boss and SB.find() ~= nil then
+        R.idleAt = nil
+        status(("Fighting %s | %s %d | Summon Orb %d | %s %d/%d%s"):format(boss, orb, main, summon, spec.item, itemCount(spec.item), spec.want, RK.gTxt(spec.item)))
+        return true
+    end
+    if R.bossOn then
+        if main >= 1 and summon >= 1 then
+            R.idleAt = nil
+            status(("Waiting for %s to spawn | %s %d | Summon Orb %d"):format(boss, orb, main, summon))
+            return true
+        end
+        R.idleAt = R.idleAt or tick() -- the game takes the orbs a moment before the boss appears
+        if tick() - R.idleAt < 4 then return true end
+        RK.sbOff()
+    end
+    R.idleAt = nil
+    if main < 1 then -- no main orb (Auto only runs while you own it)
+        if R.orbFarm then farm(false); R.orbFarm = false end
+        return false
+    end
+    if summon < 1 then
+        R.orbFarm = true
+        farm(true, "Summoner")
+        ensureIsland("City Island")
+        status(("%s: farming Summon Orb (Summoner, City Island) | %s %d | %s %d/%d%s"):format(boss, orb, main, spec.item, itemCount(spec.item), spec.want, RK.gTxt(spec.item)))
+        return true
+    end
+    farm(false)
+    R.orbFarm = false
+    for _, m in pairs(BOSSAUTO) do if m.isOn() then m.off() end end
+    CONFIG.AutoFarm, CONFIG.AutoBoss, currentTarget = false, false, nil
+    BOSSAUTO.SB.on(boss)
+    R.bossOn = true
+    status("Summoning " .. boss)
+    return true
+end
+
+-- RaidShop entry names are the game's own (Six Eye = "Six Eye2"): the known one, then entries next to
+-- "Six Eye2" that contain the item name, then the item name itself. Every try is verified, the working one is kept.
+function RK.shopKeys(item, key)
+    R.shopKey = R.shopKey or {}
+    if R.shopKey[item] then return { R.shopKey[item] } end
+    local list, seen = {}, {}
+    local function add(k) if k and not seen[k] then seen[k] = true; list[#list + 1] = k end end
+    add(key)
+    for _, root in ipairs({ ReplicatedStorage, LP:FindFirstChild("PlayerGui") }) do
+        for _, d in ipairs(root and root:GetDescendants() or {}) do
+            if d.Name == "Six Eye2" and d.Parent then
+                for _, sib in ipairs(d.Parent:GetChildren()) do
+                    if sib.Name:lower():find(item:lower(), 1, true) then add(sib.Name) end
+                end
+            end
+        end
+    end
+    add(item); add(item .. "2")
+    return list
+end
+
+function RK.buy(item, qty, key)
+    for _, k in ipairs(RK.shopKeys(item, key)) do
+        local before, rpBefore = itemCount(item), num("Data", "RP")
+        pcall(function() ReplicatedStorage.System.RaidShop:FireServer(k, qty) end)
+        local t = tick()
+        repeat task.wait(0.25) until itemCount(item) > before or num("Data", "RP") < rpBefore or tick() - t > 2
+        if itemCount(item) > before or num("Data", "RP") < rpBefore then
+            R.shopKey[item], R.buyFail = k, 0
+            return true
+        end
+    end
+    R.buyFail = (R.buyFail or 0) + 1
+    return false
+end
+
+-- Raid Point route: buy with Raid Point when enough, otherwise farm only the Raid Tickets still needed
+-- (missing Raid Point / learned RP per ticket), open the gate, raid, leave as soon as enough
+function RK.rpStage(spec)
+    if R.opening then return status("Opening Raid gate...") end
+    local have = itemCount(spec.item)
+    local need = math.max(1, spec.want - have)
+    local tickets, rp = itemCount("Raid Ticket"), num("Data", "RP")
+    if (R.buyFail or 0) >= 3 then
+        return finish(("Cannot buy %s with Raid Point: shop entry not found (send me a RaidShop scan)"):format(spec.item))
+    end
+    local can = math.min(need, math.floor(rp / spec.cost))
+    if can >= 1 then
+        if R.test and not R.spend then return status(("[TEST] would buy %s x%d (Raid Point %d)"):format(spec.item, can, rp)) end
+        farm(false)
+        tpTo(npcPos("RPNPC", Vector3.new(188.1, 18.8, 498.1)))
+        task.wait(0.5)
+        spend(("buy %s x%d (Raid Point %d)"):format(spec.item, can, rp), function() RK.buy(spec.item, can, spec.key) end)
+        task.wait(1)
+        return
+    end
+    local missing = spec.cost * need - rp
+    local tNeed = math.max(1, math.ceil(missing / (R.rpRate or 1)))
+    if tickets < tNeed then
+        farm(true) -- Red Orc drops Raid Ticket
+        ensureIsland("Ninja Island")
+        return status(("%s %d/%d | Raid Point %d/%d | farming Raid Ticket %d/%d%s"):format(spec.item, have, spec.want, rp, spec.cost * need, tickets, tNeed, RK.gTxt(spec.item)))
+    end
+    farm(false)
+    queueReload()
+    R.kind, R.sixBase, R.sixBudget, R.sixNeed, R.sixAtOpen, R.rpAtOpen, R.rItem, R.rCost, R.opening = "Raid", tickets, tNeed, need, have, rp, spec.item, spec.cost, true
+    save()
+    CONFIG.openRaid(true, "Raid")
+    status(("%s %d/%d | opening Raid (~%d tickets for %d Raid Point)"):format(spec.item, have, spec.want, tNeed, missing))
+end
+
+-- routes in order: Guarantee -> boss summon (if you own the orb) -> Raid Point
+function RK.itemStage(spec)
+    if spec.claim then RK.claim(spec.item) end
+    if spec.boss and RK.bossRoute(spec) then return end
+    RK.rpStage(spec)
+end
+
+function RK.fingerStage(req)
+    RK.itemStage({ item = "Sukuna Finger", want = req.items["Sukuna Finger"] or 1, cost = 5, boss = "Sukuna", orb = "Curse Orb", claim = true })
+end
+function RK.instakillStage(req)
+    RK.itemStage({ item = "Instakill Sword", want = req.items["Instakill Sword"] or 1, cost = 15, boss = "Aizen", orb = "Hollow Orb", claim = true })
+end
+function RK.sixStage(req)
+    RK.itemStage({ item = "Six Eye", want = req.items["Six Eye"] or 1, cost = RP_COST, key = "Six Eye2" })
+end
+
+local function gokuStage(req)
+    local gems = num("Data", "Gems")
+    local bpBuy = 2500 + req.bp -- 2500 for the item + the BP kept for the rank up
+    if itemCount("Blindfold") >= 2 and itemCount("Curse Energy") >= 50 and gems >= 2500 then
+        local t = Workspace:FindFirstChild("Crafting Table")
+        tpTo(t and t.Position or Vector3.new(15.6, 24.6, 203.6))
+        task.wait(0.4)
+        spend("craft Gokumonkyo (10% success)", function() ReplicatedStorage.System.CraftItem:FireServer("Gokumonkyo") end)
+        return
+    end
+    local g = LP:FindFirstChild("Guarantee")
+    local crafted = g and g:FindFirstChild("Gokumonkyo")
+    if crafted and crafted.Value >= 15 then
+        tpTo(npcPos("GuaranteeNPC", Vector3.new(-35.3, 22.3, 143.5)))
+        task.wait(0.5)
+        spend("claim Gokumonkyo from Guarantee", function() ReplicatedStorage.System.Guarantee:FireServer("Gokumonkyo") end)
+        return
+    end
+    local bp = num("Data", "BP")
+    if bp >= bpBuy then
+        tpTo(npcPos("BPShop", Vector3.new(661.6, 15.3, 1639.5)))
+        task.wait(0.5)
+        spend("buy Gokumonkyo (2500 BP)", function() ReplicatedStorage.System.RaidShop:FireServer("Gokumonkyo", 1) end)
+        return
+    end
+    rushLoop(bpBuy)
+end
+
+local STAGES = {
+    Gems = function(req)
+        bossFarm(true)
+        status(("Gems %d/%d | farming bosses"):format(num("Data", "Gems"), req.gems))
+    end,
+    BP = function(req) rushLoop(req.bp) end,
+    Holy = function(req)
+        bossFarm(true)
+        if not R.holy then R.holy, R.idleSince = true, tick(); CONFIG.farmItem("Holy Fragment") end
+        if ITEM.pick or bossLocked or currentTarget then
+            R.idleSince = tick()
+        elseif tick() - R.idleSince > 10 then
+            local names = getIslandNames()
+            if #names > 0 then
+                R.island = (R.island or 0) % #names + 1
+                goToIsland(names[R.island])
+            end
+            R.idleSince = tick()
+        end
+        status(("Holy Fragment %d/%d | bosses + drop mobs"):format(itemCount("Holy Fragment"), req.holy))
+    end,
+    Finger = RK.fingerStage,
+    Instakill = RK.instakillStage,
+    SixEye = RK.sixStage,
+    Goku = gokuStage,
+}
+
+local function learnRate() -- measure points gained per ticket spent in this raid, used to plan the next one
+    if R.kind == "Raid" then
+        local used, gain = (R.sixBase or 0) - itemCount("Raid Ticket"), num("Data", "RP") - (R.rpAtOpen or 0)
+        if used >= 1 and gain > 0 then R.rpRate = gain / used end
+    end
+end
+
+local function leaveNow(msg)
+    if CONFIG.raidOn then CONFIG.raidOn(false) end
+    R.raiding = false
+    learnRate()
+    if R.kind == "Raid" then R.sixRaided = true end
+    R.kind = nil
+    save()
+    status(msg)
+    leaveRaid()
+end
+
+local function goldRaid()
+    if R.leaving then return end
+    if not R.raiding and CONFIG.raidOn then R.raiding = true; CONFIG.raidOn(true) end
+    local raid = Workspace:FindFirstChild("Raid")
+    local ended = raid and raid:GetAttribute("End") == true
+    if R.kind == "Rush" then
+        local tk, bp, goal = itemCount("Rush Ticket"), num("Data", "BP"), R.goal or 350
+        if not (R.test and R.force ~= "none") and bp >= goal then return leaveNow(("BP goal reached (%d/%d) - leaving"):format(bp, goal)) end
+        if ended and tk < 1 then return leaveNow("Rush tickets used up - leaving") end
+        return status(("Rush raid | Rush Ticket %d | BP %d/%d"):format(tk, bp, goal))
+    elseif R.kind == "Raid" then
+        local item, cost = R.rItem or "Six Eye", R.rCost or RP_COST
+        local gain = itemCount(item) - (R.sixAtOpen or 0)
+        local used = (R.sixBase or 0) - itemCount("Raid Ticket")
+        local remain, rp = (R.sixNeed or 1) - gain, num("Data", "RP")
+        if remain <= 0 then return leaveNow(("Got enough %s - leaving"):format(item)) end
+        if not (R.test and R.force ~= "none") and rp >= cost * remain then
+            return leaveNow(("Raid Point enough (%d/%d) - leaving"):format(rp, cost * remain))
+        end
+        if ended and used >= (R.sixBudget or 30) then return leaveNow("Raid ticket budget used - leaving") end
+        return status(("%s raid | still need %d | Raid Point %d/%d | tickets used %d/%d"):format(item, remain, rp, cost * remain, used, R.sixBudget or 30))
+    end
+    status("Raiding (no Gold task attached)")
+end
+
+local function goldRankUp(rankName)
+    local nextName = REQ[rankName] and REQ[rankName].next or "?"
+    if R.test then return finish(("[TEST] all %s requirements met - RankUp NOT sent"):format(rankName)) end
+    local ls = LP:FindFirstChild("leaderstats")
+    local rank = ls and ls:FindFirstChild("Rank")
+    if not (rank and rank.Value == rankName) then return finish("Rank is not " .. rankName) end
+    ReplicatedStorage.System.RankUp:FireServer()
+    finish(("RankUp sent (%s -> %s)"):format(rankName, nextName))
+end
+
+local function goldStep()
+    if CONFIG.AutoRoll then CONFIG.AutoRoll = false end -- Auto Random Chance spends Gems
+    if IN_RAID_MAP then return goldRaid() end
+    local rankName = (R.sel and R.sel ~= "auto") and R.sel or nil -- the rank picked in the dropdown, or the rank you have
+    if not rankName then
+        local ls = LP:FindFirstChild("leaderstats")
+        local rk = ls and ls:FindFirstChild("Rank")
+        rankName = rk and rk.Value
+        if not rankName then return status("Waiting for rank data") end
+    end
+    local req = REQ[rankName]
+    if not req then return finish(rankName .. ": no rank-up requirements (max rank or unknown)") end
+    if not R.test then
+        local rk = LP:FindFirstChild("leaderstats") and LP.leaderstats:FindFirstChild("Rank")
+        if rk and rk.Value ~= rankName then return finish(("Your rank is %s, not %s - pick the right rank"):format(tostring(rk.Value), rankName)) end
+    end
+    R.unsup = RK.unsupported(req)
+    local stage
+    for _, st in ipairs(RK.ORDER) do
+        if short(st, req) then stage = st break end
+    end
+    if not stage then
+        stopStages()
+        if R.unsup then return finish(rankName .. ": only items without Auto are missing - nothing to do") end
+        return goldRankUp(rankName)
+    end
+    if R.stage ~= stage then
+        stopStages()
+        R.stage = stage
+    end
+    STAGES[stage](req)
+end
+
+local function step()
+    if R.mode == "gold" or R.mode == "auto" then return goldStep() end
+    if not R.test then
+        local ls = LP:FindFirstChild("leaderstats")
+        local rank = ls and ls:FindFirstChild("Rank")
+        if not rank then return status("Waiting for rank data") end
+        if rank.Value ~= "Bronze" then return finish("Rank is " .. rank.Value .. " - turn on Test mode to try") end
+    end
+    if not IN_RAID_MAP then
+        local holy = holyCount()
+        if holy < 25 and CONFIG.farmItem then return holyStep(holy) end
+        stopHoly()
+    end
+    local have = fingers()
+    if have >= NEED then
+        rankUp()
+        if IN_RAID_MAP then leaveRaid() end
+        return
+    end
+    local tickets, need = itemCount("Raid Ticket"), (NEED - have) * 5
+
+    if IN_RAID_MAP then
+        if not R.raiding and CONFIG.raidOn then R.raiding = true; CONFIG.raidOn(true) end
+        return status(("Raiding | Sukuna Finger %d/%d"):format(have, NEED))
+    end
+
+    -- step 1: summon Sukuna until the game can not spawn it (SB pauses itself after 30s)
+    if not R.bossFailed and not (R.test and R.skipBoss) then
+        if not R.bossOn then
+            for _, m in pairs(BOSSAUTO) do if m.isOn() then m.off() end end
+            CONFIG.AutoFarm, CONFIG.AutoBoss, currentTarget = false, false, nil
+            BOSSAUTO.SB.on("Sukuna")
+            R.bossOn = true
+        elseif not SB.enabled then
+            R.bossFailed, R.bossOn = true, false
+        end
+        return status(("Step 1: Sukuna boss | Finger %d/%d"):format(have, NEED))
+    end
+
+    -- step 2: tickets from Red Orc, then open the raid gate
+    if R.opening or tickets >= need then
+        if not R.opening then
+            farm(false)
+            if not queueReload() then status("Executor has no queue_on_teleport") end
+            R.opening = true
+            CONFIG.openRaid(true)
+        end
+        return status(("Step 2: opening Raid | Finger %d/%d"):format(have, NEED))
+    end
+    farm(true)
+    local isl = LP.Character and LP.Character:GetAttribute("Island")
+    if isl ~= "Ninja Island" and tick() - (R.lastTp or 0) > 5 then
+        R.lastTp = tick()
+        goToIsland("Ninja Island")
+    end
+    status(("Step 2: farming Red Orc | Ticket %d/%d | Finger %d/%d"):format(tickets, need, have, NEED))
+end
+
+local page = tabMain:CreatePage("Auto Rank")
+local s1 = page:CreateSection("🏅 Auto Rank Up", "Left")
+local s2 = page:CreateSection("📊 Status", "Right")
+local function turnOn(mode)
+    if R.active then stopStages() end
+    R.mode, R.active, R.stage = mode, true, nil
+    R.base, R.holyBase = itemCount("Sukuna Finger"), itemCount("Holy Fragment")
+    R.sixRaided = false
+    R.unsup, R.bossBadUntil, R.buyFail = nil, nil, 0
+    queueReload()
+    save()
+end
+local function turnOff(mode)
+    if not (R.active and R.mode == mode) then return end
+    R.active = false
+    stopStages()
+    status("OFF")
+    save()
+end
+local RANK_LABELS = { "Auto (current rank)" }
+for _, rk in ipairs({ "Bronze", "Silver", "Gold", "Platinum", "Diamond", "Immortal", "Radiant" }) do
+    RANK_LABELS[#RANK_LABELS + 1] = rk .. " -> " .. REQ[rk].next
+end
+local function selLabel()
+    if not R.sel or R.sel == "auto" then return RANK_LABELS[1] end
+    return R.sel .. " -> " .. (REQ[R.sel] and REQ[R.sel].next or "?")
+end
+s1:Dropdown({Title = "Rank up", NoConfig = true, Options = RANK_LABELS, Value = selLabel(), Callback = function(v)
+    if type(v) == "table" then v = v[1] end
+    v = tostring(v or "")
+    R.sel = v:find("Auto", 1, true) and "auto" or v:match("^(%a+)")
+    R.stage = nil
+    if R.active then stopStages() end
+    save()
+end})
+s1:Toggle({Title = "Auto Rank Up", NoConfig = true, Value = R.active and R.mode == "auto", Callback = function(v)
+    if v then
+        if R.active and R.mode == "auto" then return end
+        turnOn("auto")
+    else
+        turnOff("auto")
+    end
+end})
+para = s2:Paragraph({Title = "Auto Rank", Content = R.active and "Resuming..." or "OFF"})
+
+task.spawn(function()
+    task.wait(2) -- after the config autoload
+    while alive do
+        if R.active then
+            if IN_RAID_MAP then queueReload() end -- also covers the game sending us back by itself
+            local ok, err = pcall(step)
+            if not ok then status("Error: " .. tostring(err)) end
+            if tick() - (R.lastSave or 0) > 30 then R.lastSave = tick(); save() end -- keeps the resume stamp fresh
+        end
+        task.wait(1)
+    end
+end)
 end
 do
 -- ================= MAIN LOOPS =================
