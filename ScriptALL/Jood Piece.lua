@@ -3619,6 +3619,12 @@ do
         CONFIG.UltraVFX = v
         applyVFXFilter()
     end})
+    sMenu:Toggle({Title = "Map Culling (keep current area only)", Desc = "Hides far map pieces, restores them automatically when an Auto feature teleports you. Terrain is not affected", Id = "MAP_CULL", Value = false, Callback = function(v)
+        if MAPCULL and MAPCULL.set then MAPCULL.set(v) end
+    end})
+    sMenu:Slider({Title = "Map Keep Radius (studs)", Desc = "Smaller = more FPS, larger = safer", Min = 300, Max = 3000, Value = 900, Callback = function(v)
+        if MAPCULL then MAPCULL.radius = v end
+    end})
     sIslandESP:Toggle({Title = "Island ESP", Id = "ISLAND_ESP", Value = false, Callback = function(v)
         CONFIG.IslandESP = v
         if v then buildIslandESP() else clearIslandESP() end
@@ -6761,6 +6767,11 @@ local HttpService = game:GetService("HttpService")
 local STATE_FILE = "MarvenRiz_AutoRank.json"
 local SCRIPT_URL = "https://raw.githubusercontent.com/ThanhLe19Hmt/Thanh/refs/heads/main/ScriptALL/Jood%20Piece.lua" -- reloaded after a map change
 local NEED = 5
+local NOLOAD_FILE = "MarvenRiz_NoAutoLoad.txt" -- content "1" = do not reload / resume after a map change
+local function noLoad()
+    local ok, v = pcall(function() return isfile and isfile(NOLOAD_FILE) and readfile(NOLOAD_FILE) == "1" end)
+    return ok and v == true
+end
 local R = { active = false, test = true, sim = 0, base = 0, skipBoss = false, holySim = -1, holyBase = 0,
     mode = "silver", rushN = 10, force = "none", spend = false, sixRaided = false }
 local para, queued
@@ -6788,7 +6799,7 @@ pcall(function()
     R.rItem, R.rCost, R.sel = d.rItem, d.rCost, d.sel
     if d.mode == "gold" then R.mode, R.sel = "auto", "Gold" end -- old saves
     -- resume only a fresh run (reloaded by queue_on_teleport after a map change)
-    R.active = d.active == true and (os.time() - (d.t or 0)) < 900
+    R.active = d.active == true and (os.time() - (d.t or 0)) < 900 and not noLoad()
 end)
 R.test, R.sim, R.skipBoss, R.force, R.spend = false, 0, false, "none", false -- test options removed from the UI
 
@@ -6800,12 +6811,15 @@ end
 
 local function queueReload()
     local q = queue_on_teleport or (syn and syn.queue_on_teleport) or (fluxus and fluxus.queue_on_teleport)
+    if noLoad() then return true end -- auto-load disabled: nothing is queued
     if queued or not q then return q ~= nil end
     queued = true
     q(([[
         repeat task.wait() until game:IsLoaded()
+        local ok, off = pcall(function() return isfile and isfile(%q) and readfile(%q) == "1" end)
+        if ok and off then return end
         if game.PlaceId == %.0f or game.PlaceId == %.0f then task.wait(3); loadstring(game:HttpGet(%q))() end
-    ]]):format(CASTLE.RAID_PLACE, CASTLE.MAIN_PLACE, SCRIPT_URL))
+    ]]):format(NOLOAD_FILE, NOLOAD_FILE, CASTLE.RAID_PLACE, CASTLE.MAIN_PLACE, SCRIPT_URL))
     return true
 end
 
@@ -7500,6 +7514,16 @@ s1:Dropdown({Title = "Rank up", NoConfig = true, Options = RANK_LABELS, Value = 
     if R.active then stopStages() end
     save()
 end})
+s1:Toggle({Title = "Auto-load after map change", Desc = "OFF = the script will not reload / resume Auto Rank by itself after you leave or rejoin a map (Auto Rank raids then need a manual re-execute)", NoConfig = true, Value = not noLoad(), Callback = function(v)
+    if v == not noLoad() then return end
+    if writefile then pcall(writefile, NOLOAD_FILE, v and "0" or "1") end
+    if not v then
+        R.active = false -- the saved run must not resume either
+        stopStages()
+        save()
+        status("Auto-load OFF - Auto Rank stopped")
+    end
+end})
 s1:Toggle({Title = "Auto Rank Up", NoConfig = true, Value = R.active and R.mode == "auto", Callback = function(v)
     if v then
         if R.active and R.mode == "auto" then return end
@@ -7521,6 +7545,157 @@ task.spawn(function()
         end
         task.wait(1)
     end
+end)
+end
+do
+-- ================= MAP CULLING (keep only the area around you) =================
+-- Far map pieces are moved out of Workspace (client side only, nothing is deleted) and put back when you get
+-- near them. Protected, never touched: Mobs, NPC, Raid, characters, Terrain, anything with a ClickDetector /
+-- ProximityPrompt (NPCs, fishing spots), SpawnLocations, and parts named raid/rush/gate/portal/spawn/tower.
+-- Auto features: every island teleport restores the destination first, and any sudden jump of the character
+-- (NPC trips, boss/mob teleports, respawn) restores the new area in the same frame.
+MAPCULL = { enabled = false, radius = 900, status = "OFF" }
+local M = MAPCULL
+local SKIP = { Mobs = true, NPC = true, Raid = true, Camera = true, Terrain = true, SakuraIslandESP = true }
+local KEYWORDS = { "raid", "rush", "gate", "portal", "spawn", "tower" }
+local units, known = {}, setmetatable({}, { __mode = "k" })
+local lastScan, lastFramePos = 0, nil
+
+local function protectedName(n)
+    n = n:lower()
+    for _, k in ipairs(KEYWORDS) do
+        if n:find(k, 1, true) then return true end
+    end
+    return false
+end
+local function interactive(i)
+    return i:FindFirstChildWhichIsA("ClickDetector", true) ~= nil or i:FindFirstChildWhichIsA("ProximityPrompt", true) ~= nil
+end
+
+local added = 0
+local function addUnit(inst, pos, ext)
+    known[inst] = true
+    units[#units + 1] = { inst = inst, pos = pos, ext = ext, parent = inst.Parent, stashed = false }
+    added += 1
+    if added % 300 == 0 then task.wait() end
+end
+
+local function classify(inst)
+    if known[inst] then return end
+    if inst:IsA("Folder") then
+        for _, c in ipairs(inst:GetChildren()) do classify(c) end
+    elseif inst:IsA("Model") then
+        if inst:FindFirstChildOfClass("Humanoid") then return end
+        if protectedName(inst.Name) or interactive(inst) then known[inst] = true; return end
+        local ok, size = pcall(inst.GetExtentsSize, inst)
+        if not ok then return end
+        if size.Magnitude > 600 then -- huge map model: split it into its children
+            for _, c in ipairs(inst:GetChildren()) do classify(c) end
+            return
+        end
+        local ok2, cf = pcall(inst.GetPivot, inst)
+        if ok2 then addUnit(inst, cf.Position, size.Magnitude / 2) end
+    elseif inst:IsA("BasePart") then
+        if inst:IsA("Terrain") or inst:IsA("SpawnLocation") or protectedName(inst.Name) or interactive(inst) then known[inst] = true; return end
+        local m = math.max(inst.Size.X, inst.Size.Y, inst.Size.Z)
+        if m > 500 then known[inst] = true; return end -- huge ground piece: always kept
+        addUnit(inst, inst.Position, m / 2)
+    end
+end
+
+local function scan()
+    for _, c in ipairs(Workspace:GetChildren()) do
+        if not SKIP[c.Name] and not c:IsA("Camera") and not c:IsA("Terrain") then
+            pcall(classify, c)
+        end
+    end
+end
+
+local function restore(u)
+    local ok = pcall(function() u.inst.Parent = u.parent end)
+    u.stashed = false
+    return ok
+end
+
+local function update(center, sync)
+    local R, n = M.radius, 0
+    for _, u in ipairs(units) do
+        local d = (u.pos - center).Magnitude - u.ext
+        if u.stashed then
+            if d < R then restore(u) end
+        elseif d > R * 1.15 then
+            local p = u.inst.Parent
+            if p then
+                u.parent = p
+                u.inst.Parent = nil
+                u.stashed = true
+            end
+        end
+        n += 1
+        if not sync and n % 500 == 0 then task.wait() end
+    end
+end
+
+local function restoreAll()
+    for _, u in ipairs(units) do
+        if u.stashed then restore(u) end
+    end
+end
+
+M.update, M.restoreAll = update, restoreAll
+function M.set(on)
+    M.enabled = on and true or false
+    lastFramePos, lastScan, M.scanned = nil, 0, false
+    if not M.enabled then
+        restoreAll()
+        M.status = "OFF"
+    end
+end
+
+-- island teleports (Teleport button + every Auto feature that calls goToIsland): load the destination first
+local origTeleport = teleportToIsland
+teleportToIsland = function(name)
+    if M.enabled and M.scanned then
+        pcall(function()
+            for _, it in ipairs(getIslandPoints()) do
+                if it.name == name then update(it.pos, true); break end
+            end
+        end)
+    end
+    return origTeleport(name)
+end
+
+-- any sudden jump of the character (NPC trips, boss teleports, respawn): restore the new area at once
+table.insert(conns, RunService.Heartbeat:Connect(function()
+    if not M.enabled or not M.scanned then return end
+    local root = getMyRoot()
+    if not root then return end
+    local p = root.Position
+    if lastFramePos and (p - lastFramePos).Magnitude > 100 then pcall(update, p, true) end
+    lastFramePos = p
+end))
+
+task.spawn(function()
+    while alive do
+        task.wait(0.5)
+        if M.enabled then
+            local ok, err = pcall(function()
+                local root = getMyRoot()
+                if not root then return end
+                if not M.scanned or tick() - lastScan > 15 then
+                    lastScan = tick()
+                    scan()
+                    M.scanned = true
+                end
+                update(root.Position, false)
+                local stashed = 0
+                for _, u in ipairs(units) do if u.stashed then stashed += 1 end end
+                M.status = ("Map culling: %d/%d pieces hidden"):format(stashed, #units)
+            end)
+            if not ok then M.status = "Error: " .. tostring(err) end
+        end
+    end
+    restoreAll()
 end)
 end
 do
