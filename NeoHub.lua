@@ -959,7 +959,8 @@ function Library:CreateWindow(o)
 		local UIS = game:GetService("UserInputService")
 		local DEEP = Color3.fromRGB(8, 36, 125)
 		local DARK = Color3.fromRGB(6, 9, 18)
-		local BAR_W, ICON, GAP, BTN = 124, 34, 6, 24
+		local BAR_W, ICON, GAP, BTN = 132, 34, 6, 24
+		local PAD, ROOT_H, STROKE = 4, 68, 2.5 -- PAD = room for the thick border inside the clipping frame
 		local FULL_W = ICON + GAP + BAR_W + GAP + BTN
 		local END_X = ICON + GAP + BAR_W + GAP -- where the X / + slot sits when the bar is open
 
@@ -984,14 +985,16 @@ function Library:CreateWindow(o)
 
 		local root = Instance.new("Frame")
 		root.Name, root.BackgroundTransparency = "Root", 1
-		root.Size, root.Position = UDim2.fromOffset(FULL_W, 54), UDim2.new(0.5, -FULL_W / 2, 0, 6)
+		root.Size, root.Position = UDim2.fromOffset(FULL_W, ROOT_H), UDim2.new(0.5, -FULL_W / 2, 0, 6)
 		root.Parent = wg
 
 		-- "Neo Hub": colour keeps cycling
 		local nameLbl = Instance.new("TextLabel")
 		nameLbl.Name, nameLbl.BackgroundTransparency, nameLbl.Text = "Name", 1, "Neo Hub"
-		nameLbl.Font, nameLbl.TextSize = Enum.Font.GothamBold, 13
-		nameLbl.TextColor3, nameLbl.TextStrokeColor3, nameLbl.TextStrokeTransparency = Color3.new(1, 1, 1), Color3.new(0, 0, 0), 0.55
+		nameLbl.Font, nameLbl.TextSize = Enum.Font.GothamBold, 14
+		nameLbl.TextColor3 = Color3.new(1, 1, 1)
+		local nameStroke = Instance.new("UIStroke", nameLbl) -- real outline around the letters
+		nameStroke.Color, nameStroke.Thickness, nameStroke.ApplyStrokeMode = Color3.new(0, 0, 0), 1.8, Enum.ApplyStrokeMode.Contextual
 		nameLbl.Position, nameLbl.Size = UDim2.fromOffset(ICON + GAP, 0), UDim2.fromOffset(BAR_W, 16)
 		nameLbl.Parent = root
 
@@ -1007,22 +1010,22 @@ function Library:CreateWindow(o)
 		iconBtn.AnchorPoint, iconBtn.Position, iconBtn.Size = Vector2.new(0.5, 0.5), UDim2.fromOffset(ICON / 2, ICON / 2), UDim2.fromOffset(ICON, ICON)
 		iconBtn.Parent = row
 		corner(iconBtn)
-		local iconStroke, iconGrad = stroke(iconBtn, 1.5)
+		local iconStroke, iconGrad = stroke(iconBtn, STROKE)
 		local iconSc = Instance.new("UIScale", iconBtn)
 
 		-- the bar: transparent, deep blue -> black
 		local barWrap = Instance.new("Frame")
 		barWrap.Name, barWrap.BackgroundTransparency, barWrap.ClipsDescendants = "BarWrap", 1, true
-		barWrap.Position, barWrap.Size = UDim2.fromOffset(ICON + GAP, 3), UDim2.fromOffset(BAR_W, 28)
+		barWrap.Position, barWrap.Size = UDim2.fromOffset(ICON + GAP - PAD, 0), UDim2.fromOffset(BAR_W + PAD * 2, ICON)
 		barWrap.Parent = row
 		local bar = Instance.new("Frame")
 		bar.Name, bar.BorderSizePixel, bar.BackgroundColor3, bar.BackgroundTransparency = "Bar", 0, Color3.new(1, 1, 1), 0.3
-		bar.Size = UDim2.fromOffset(BAR_W, 28)
+		bar.Position, bar.Size = UDim2.fromOffset(PAD, 3), UDim2.fromOffset(BAR_W, 28)
 		bar.Parent = barWrap
 		corner(bar)
 		local fill = Instance.new("UIGradient", bar)
 		fill.Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, DEEP), ColorSequenceKeypoint.new(1, Color3.new(0, 0, 0)) })
-		local barStroke, barGrad = stroke(bar, 1.2, 0.2)
+		local barStroke, barGrad = stroke(bar, STROKE, 0.05)
 
 		local content = Instance.new("Frame")
 		content.Name, content.BackgroundTransparency, content.Size = "Content", 1, UDim2.fromScale(1, 1)
@@ -1040,8 +1043,17 @@ function Library:CreateWindow(o)
 		clock.Name, clock.BackgroundTransparency, clock.LayoutOrder = "Clock", 1, 2
 		clock.AutomaticSize, clock.Size = Enum.AutomaticSize.X, UDim2.fromOffset(0, 16)
 		clock.Font, clock.TextSize, clock.TextColor3 = Enum.Font.GothamMedium, 11, Color3.fromRGB(205, 220, 250)
-		clock.Text = "00:00:00 | 0"
+		clock.Text = "Time | 00:00:00"
 		clock.Parent = content
+
+		-- FPS under the bar
+		local fpsLbl = Instance.new("TextLabel")
+		fpsLbl.Name, fpsLbl.BackgroundTransparency, fpsLbl.Text = "Fps", 1, "FPS | 0"
+		fpsLbl.Font, fpsLbl.TextSize, fpsLbl.TextColor3 = Enum.Font.GothamBold, 11, Color3.fromRGB(150, 200, 255)
+		fpsLbl.Position, fpsLbl.Size = UDim2.fromOffset(ICON + GAP, 18 + ICON + 3), UDim2.fromOffset(BAR_W, 14)
+		local fpsStroke = Instance.new("UIStroke", fpsLbl)
+		fpsStroke.Color, fpsStroke.Thickness, fpsStroke.ApplyStrokeMode = Color3.new(0, 0, 0), 1.2, Enum.ApplyStrokeMode.Contextual
+		fpsLbl.Parent = root
 
 		-- X / + share one slot at the right end
 		local endSlot = Instance.new("Frame")
@@ -1056,7 +1068,7 @@ function Library:CreateWindow(o)
 			b.AnchorPoint, b.Position, b.Size = Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.5), UDim2.fromOffset(BTN, BTN)
 			b.Parent = endSlot
 			corner(b)
-			local st, g = stroke(b, 1.5)
+			local st, g = stroke(b, 2)
 			local sc = Instance.new("UIScale", b)
 			return b, sc, st, g
 		end
@@ -1066,15 +1078,15 @@ function Library:CreateWindow(o)
 
 		-- hover / press feedback
 		local function hover(b, st, tint, scale)
-			local over = false
+			local over, base = false, st.Thickness
 			b.MouseEnter:Connect(function()
 				over = true
-				tw(st, 0.15, { Thickness = 2.2 })
+				tw(st, 0.15, { Thickness = st.Thickness + 0.8 })
 				if scale then tw(scale, 0.16, { Scale = 1.1 }) else tw(b, 0.18, { Rotation = 90, BackgroundColor3 = tint, BackgroundTransparency = 0.05 }) end
 			end)
 			b.MouseLeave:Connect(function()
 				over = false
-				tw(st, 0.2, { Thickness = 1.5 })
+				tw(st, 0.2, { Thickness = base })
 				if scale then tw(scale, 0.2, { Scale = 1 }) else tw(b, 0.22, { Rotation = 0, BackgroundColor3 = DARK, BackgroundTransparency = 0.2 }) end
 			end)
 			b.MouseButton1Down:Connect(function()
@@ -1150,9 +1162,12 @@ function Library:CreateWindow(o)
 			if c == collapsed then return end
 			collapsed = c
 			local slide = TweenInfo.new(0.34, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
-			TweenService:Create(barWrap, slide, { Size = UDim2.fromOffset(c and 0 or BAR_W, 28) }):Play()
+			TweenService:Create(barWrap, slide, { Size = UDim2.fromOffset(c and 0 or BAR_W + PAD * 2, ICON) }):Play()
 			TweenService:Create(endSlot, slide, { Position = UDim2.fromOffset(c and ICON + GAP or END_X, (ICON - BTN) / 2) }):Play()
-			tw(nameLbl, 0.25, { TextTransparency = c and 1 or 0, TextStrokeTransparency = c and 1 or 0.55 })
+			tw(nameLbl, 0.25, { TextTransparency = c and 1 or 0 })
+			tw(nameStroke, 0.25, { Transparency = c and 1 or 0 })
+			tw(fpsLbl, 0.25, { TextTransparency = c and 1 or 0 })
+			tw(fpsStroke, 0.25, { Transparency = c and 1 or 0 })
 			local inB, inSc, outB, outSc
 			if c then inB, inSc, outB, outSc = plusBtn, plusSc, closeBtn, closeSc else inB, inSc, outB, outSc = closeBtn, closeSc, plusBtn, plusSc end
 			inB.Visible = true
@@ -1163,38 +1178,103 @@ function Library:CreateWindow(o)
 			end)
 		end
 
-		iconBtn.Activated:Connect(function()
+		-- open the menu: icon and bar do the same thing
+		local function openAction()
 			if collapsed then
 				Win.ToggleMenu()
 			else
 				setCollapsed(true) -- bar folds away and the menu opens
 				setMenu(true)
 			end
-		end)
+		end
+		iconBtn.Activated:Connect(openAction)
 		plusBtn.Activated:Connect(function() setCollapsed(false) end)
-		closeBtn.Activated:Connect(function() if gui then gui:Destroy() end end)
 		gui.Destroying:Connect(function() wg:Destroy() end)
 
-		-- drag the whole widget by the bar / name
-		local dragFrom, dragStartAbs
+		-- "are you sure?" before closing
+		local dim = Instance.new("TextButton") -- full screen, swallows clicks while the dialog is open
+		dim.Name, dim.Text, dim.AutoButtonColor, dim.Visible = "ConfirmDim", "", false, false
+		dim.BackgroundColor3, dim.BackgroundTransparency, dim.BorderSizePixel = Color3.new(0, 0, 0), 1, 0
+		dim.Size = UDim2.fromScale(1, 1)
+		dim.Parent = wg
+		local box = Instance.new("Frame")
+		box.Name, box.BackgroundColor3, box.BackgroundTransparency, box.BorderSizePixel = "Box", Color3.fromRGB(8, 11, 20), 0.05, 0
+		box.AnchorPoint, box.Position, box.Size = Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.5), UDim2.fromOffset(260, 120)
+		box.Parent = dim
+		Instance.new("UICorner", box).CornerRadius = UDim.new(0, 14)
+		local boxStroke, boxGrad = stroke(box, 2.5)
+		local boxSc = Instance.new("UIScale", box)
+		local function label(text, y, size, color, font)
+			local l = Instance.new("TextLabel")
+			l.BackgroundTransparency, l.Text, l.Font, l.TextSize, l.TextColor3 = 1, text, font, size, color
+			l.Position, l.Size = UDim2.fromOffset(0, y), UDim2.new(1, 0, 0, size + 4)
+			l.Parent = box
+			return l
+		end
+		label("Are you sure?", 16, 16, Color3.new(1, 1, 1), Enum.Font.GothamBold)
+		label("This will close Neo Hub and stop everything.", 42, 11, Color3.fromRGB(160, 175, 205), Enum.Font.GothamMedium)
+		local function dlgBtn(text, x, color)
+			local b = Instance.new("TextButton")
+			b.AutoButtonColor, b.Text, b.Font, b.TextSize, b.TextColor3 = false, text, Enum.Font.GothamBold, 12, Color3.new(1, 1, 1)
+			b.BackgroundColor3, b.BorderSizePixel = color, 0
+			b.Position, b.Size = UDim2.fromOffset(x, 76), UDim2.fromOffset(104, 30)
+			b.Parent = box
+			Instance.new("UICorner", b).CornerRadius = UDim.new(0, 8)
+			local sc = Instance.new("UIScale", b)
+			b.MouseEnter:Connect(function() tw(sc, 0.14, { Scale = 1.06 }) end)
+			b.MouseLeave:Connect(function() tw(sc, 0.18, { Scale = 1 }) end)
+			b.MouseButton1Down:Connect(function() tw(sc, 0.08, { Scale = 0.94 }) end)
+			b.MouseButton1Up:Connect(function() tw(sc, 0.12, { Scale = 1.06 }) end)
+			return b
+		end
+		local noBtn = dlgBtn("Cancel", 16, Color3.fromRGB(20, 85, 230))
+		local yesBtn = dlgBtn("Yes, close", 140, Color3.fromRGB(200, 45, 60))
+		local dlgOpen = false
+		local function setDialog(on)
+			if on == dlgOpen then return end
+			dlgOpen = on
+			if on then
+				dim.Visible, boxSc.Scale = true, 0.85
+				tw(dim, 0.2, { BackgroundTransparency = 0.5 })
+				TweenService:Create(boxSc, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+			else
+				tw(dim, 0.15, { BackgroundTransparency = 1 })
+				tw(boxSc, 0.15, { Scale = 0.9 })
+				task.delay(0.17, function() if not dlgOpen then dim.Visible = false end end)
+			end
+		end
+		closeBtn.Activated:Connect(function() setDialog(true) end)
+		noBtn.Activated:Connect(function() setDialog(false) end)
+		yesBtn.Activated:Connect(function() if gui then gui:Destroy() end end)
+
+		-- drag the widget by the bar / name; a short click on the bar opens the menu
+		local dragFrom, dragStartAbs, dragMoved, dragOnBar
 		local function isPress(i) return i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch end
-		local function beginDrag(i)
+		local function beginDrag(i, onBar)
 			if not isPress(i) then return end
 			dragFrom = Vector2.new(i.Position.X, i.Position.Y)
 			dragStartAbs = root.AbsolutePosition - wg.AbsolutePosition
+			dragMoved, dragOnBar = false, onBar
 		end
-		bar.InputBegan:Connect(beginDrag)
-		nameLbl.InputBegan:Connect(function(i) if not collapsed then beginDrag(i) end end)
+		bar.InputBegan:Connect(function(i) beginDrag(i, true) end)
+		nameLbl.InputBegan:Connect(function(i) if not collapsed then beginDrag(i, false) end end)
 		UIS.InputChanged:Connect(function(i)
 			if not dragFrom then return end
 			if i.UserInputType ~= Enum.UserInputType.MouseMovement and i.UserInputType ~= Enum.UserInputType.Touch then return end
 			local d = Vector2.new(i.Position.X, i.Position.Y) - dragFrom
+			if not dragMoved and d.Magnitude < 6 then return end -- still a click
+			dragMoved = true
 			local vp = wg.AbsoluteSize
 			local x = math.clamp(dragStartAbs.X + d.X, 0, math.max(0, vp.X - FULL_W))
-			local y = math.clamp(dragStartAbs.Y + d.Y, 0, math.max(0, vp.Y - 54))
+			local y = math.clamp(dragStartAbs.Y + d.Y, 0, math.max(0, vp.Y - ROOT_H))
 			root.Position = UDim2.fromOffset(x, y)
 		end)
-		UIS.InputEnded:Connect(function(i) if isPress(i) then dragFrom = nil end end)
+		UIS.InputEnded:Connect(function(i)
+			if not (dragFrom and isPress(i)) then return end
+			local click = dragOnBar and not dragMoved and not dlgOpen
+			dragFrom = nil
+			if click then openAction() end
+		end)
 
 		-- animation: rainbow name + rotating gradients; play time + FPS every second
 		local frames, start = 0, os.clock()
@@ -1209,7 +1289,8 @@ function Library:CreateWindow(o)
 		task.spawn(function()
 			while wg.Parent and gui.Parent do
 				local t = math.floor(os.clock() - start)
-				clock.Text = string.format("%02d:%02d:%02d | %d", math.floor(t / 3600), math.floor(t / 60) % 60, t % 60, frames)
+				clock.Text = string.format("Time | %02d:%02d:%02d", math.floor(t / 3600), math.floor(t / 60) % 60, t % 60)
+				fpsLbl.Text = "FPS | " .. frames
 				frames = 0
 				dot.BackgroundColor3 = (t >= RED_AT and Color3.fromRGB(235, 60, 60))
 					or (t >= YELLOW_AT and Color3.fromRGB(245, 200, 40))
