@@ -2,7 +2,7 @@
 -- SAKURA | Jood Piece | MarvenRiz UI Lib
 -- ESP + Auto Farm + Auto Skills Z/X/C/V + Auto Roll
 -- UI: MarvenRizLib (loaded from GitHub)
-local Players, RunService, Workspace, ReplicatedStorage, npcPosition, LP, Camera, okLib, Library, CONFIG, MAX_WEAPONS, ATTACK_INTERVAL, ROLL_INTERVAL, getMobsRoot, isMobModel, getHP, getMobPart, getMyRoot, clearAllESP, updateBillboards, scanAndApply, vfxConn, bindCamShake, applyVFXFilter, currentTarget, lastAttack, raidFarmActive, lastWildFind, VON, SB, GI, WOU, HL, GYU, GR, farmEngaged, farmStatusCallback, farmStatus, setTargetMobName, getBackpack, refreshingWeapons, listWeaponNames, selectedSet, skillLock, skillWindowUntil, lastBossSelection, lastBossName, holdCFrame, bossLocked, isAliveModel, autoFarmStep, isHackRunning, rollPara, autoRollStep, islandESP, islandFolder, getIslandPoints, clearIslandESP, buildIslandESP, selectedIsland, tpDropdown, lastIslandNames, getIslandNames, teleportToIsland, goToIsland, STORE, getInvRemote, invokeTimeout, storeOnce, alive, STATS, RANK_ORDER, ARS, arsStatus, arsKeyCount, CASTLE, castlePara, castleStatus, setRaidFarm, CRAFT, craftDropdown, craftPara, dataValue, fmtNum, refreshCraftList, updateCraftPara, craftSelected, conns, skillDbg, islandPara, MySaveManager, Window, IN_RAID_MAP, tabMain, tabSetting, tabOther, tabCfg, BOSSAUTO, setTog, bossRefreshLocks, targetPara, mobPara, mobDropdown, weaponDropdown, labelToMob, refreshingDropdown, soulAmount, itemCount
+local Players, RunService, Workspace, ReplicatedStorage, npcPosition, LP, Camera, okLib, Library, CONFIG, MAX_WEAPONS, ATTACK_INTERVAL, ROLL_INTERVAL, getMobsRoot, isMobModel, getHP, getMobPart, getMyRoot, clearAllESP, updateBillboards, scanAndApply, vfxConn, bindCamShake, applyVFXFilter, currentTarget, lastAttack, raidFarmActive, lastWildFind, VON, SB, GI, WOU, HL, KR, GR, farmEngaged, farmStatusCallback, farmStatus, setTargetMobName, getBackpack, refreshingWeapons, listWeaponNames, selectedSet, skillLock, skillWindowUntil, lastBossSelection, lastBossName, holdCFrame, bossLocked, isAliveModel, autoFarmStep, isHackRunning, rollPara, autoRollStep, islandESP, islandFolder, getIslandPoints, clearIslandESP, buildIslandESP, selectedIsland, tpDropdown, lastIslandNames, getIslandNames, teleportToIsland, goToIsland, STORE, getInvRemote, invokeTimeout, storeOnce, alive, STATS, RANK_ORDER, ARS, arsStatus, arsKeyCount, CASTLE, castlePara, castleStatus, setRaidFarm, CRAFT, craftDropdown, craftPara, dataValue, fmtNum, refreshCraftList, updateCraftPara, craftSelected, conns, skillDbg, islandPara, MySaveManager, Window, IN_RAID_MAP, tabMain, tabSetting, tabOther, tabCfg, BOSSAUTO, setTog, bossRefreshLocks, targetPara, mobPara, mobDropdown, weaponDropdown, labelToMob, refreshingDropdown, soulAmount, itemCount
 do
 -- ============================================================
 
@@ -35,12 +35,1476 @@ do
     def("keyrelease", function() end)
 end
 -- Embedded Redz UI, no need to download NeoHub.lua
-local UI_URL = "https://raw.githubusercontent.com/ThanhLe19Hmt/Thanh/refs/heads/main/NeoHub.lua"
-okLib, Library = pcall(function()
-    local g = (getgenv and getgenv()) or _G
-    if not g.MarvenRizUI then g.MarvenRizUI = loadstring(game:HttpGet(UI_URL))() end
-    return g.MarvenRizUI
+local function fetchLib()
+-- Redz Library V5 UI (original), keeping the API that Jood_Piece.lua calls
+local HttpService = game:GetService("HttpService")
+local TweenService = game:GetService("TweenService")
+
+print("[LOAD] " .. os.clock() .. " loading Redz library"); local source = game:HttpGet("https://raw.githubusercontent.com/tlredz/Library/refs/heads/main/V5/Source.lua")
+local function rep(a, b) local i, j = source:find(a, 1, true); if i then source = source:sub(1, i - 1) .. b .. source:sub(j + 1) end end
+rep('local function MakeDrag(Instance)', 'local DragTw = setmetatable({}, {__mode = "k"})\nlocal function MakeDrag(Instance)')
+rep('Size = UDim2.new(1, 0, 0, 28),\n\t\tBackgroundTransparency = 1,\n\t\tName = "Top Bar"', 'Size = UDim2.new(1, 0, 0, 38),\n\t\tBackgroundTransparency = 1,\n\t\tName = "Top Bar"') -- taller title bar
+rep('})MakeDrag(MainFrame)', '})') -- fixed menu, dragging disabled
+rep('CreateTween({Instance, "Position", Position, 0.35})', 'do local o = DragTw[Instance]; if o then o:Cancel() end; DragTw[Instance] = CreateTween({Instance, "Position", Position, 0.12}) end') -- slight 0.12s drag smoothing; the old tween is cancelled so it never jitters
+rep('CreateTween({MainFrame, "Size", SaveSize, 0.25, true})', 'if DragTw[MainFrame] then DragTw[MainFrame]:Cancel() end; MainFrame.Size = SaveSize; MainFrame.Position = UDim2.new(0.5, -SaveSize.X.Offset / 2, 0.5, -SaveSize.Y.Offset / 2)') -- open menu: appears instantly at screen center
+rep('CreateTween({MainFrame, "Size", UDim2.fromOffset(MainFrame.Size.X.Offset, 28), 0.25, true})', 'if DragTw[MainFrame] then DragTw[MainFrame]:Cancel() end; MainFrame.Size = UDim2.fromOffset(200, 38); MainFrame.Position = UDim2.new(0.5, -100, 0, 10)') -- minimize instantly
+rep('return UDim2.fromOffset(152, ScrollSize)', 'return UDim2.fromOffset(152, ScrollSize + 26)') -- room for the dropdown search box
+-- multi dropdown limit: block the extra pick before it is selected
+rep('Option.Stats = not Option.Stats', 'if not Option.Stats and Configs.MaxSelect then local n = 0; for _, v in pairs(Selected) do if v then n = n + 1 end end; if n >= Configs.MaxSelect then if Configs.OnMax then Configs.OnMax() end return end end; Option.Stats = not Option.Stats')
+rep('New.MouseEnter:Connect(function()\n\t\tNew.BackgroundTransparency = 0.4\n\tend)\n\tNew.MouseLeave:Connect(function()\n\t\tNew.BackgroundTransparency = 0\n\tend)', 'New.MouseEnter:Connect(function() TweenService:Create(New, TweenInfo.new(0.18, Enum.EasingStyle.Quad), {BackgroundTransparency = 0.45}):Play() end)\n\tNew.MouseLeave:Connect(function() TweenService:Create(New, TweenInfo.new(0.25, Enum.EasingStyle.Quad), {BackgroundTransparency = 0}):Play() end)') -- smooth hover
+rep('Font = Enum.Font.GothamBold,\n\t\t\t\tTextScaled = true,', 'Font = Enum.Font.GothamMedium,\n\t\t\t\tTextScaled = false, TextSize = 10, TextTruncate = "AtEnd",') -- dropdown value: normal size instead of huge scaled text
+source = source:gsub("Comnection", "Connection") -- fix typo in Redz SetTheme
+print("[LOAD] " .. os.clock() .. " loaded, running library"); local redz = loadstring(source)()
+
+local Library = {}
+local SaveManager = { Folder = "MarvenRizSave" }
+Library.SaveManager = SaveManager
+local Win
+
+local function guiParent()
+	local ok, p = pcall(function() return (gethui and gethui()) or game:GetService("CoreGui") end)
+	return ok and p or game:GetService("Players").LocalPlayer:WaitForChild("PlayerGui")
+end
+
+local function findRedzGui()
+	local g = game:GetService("CoreGui"):FindFirstChild("redz-library-v5")
+	return g or guiParent():FindFirstChild("redz-library-v5")
+end
+
+---------------------------------------------------------------- i18n (EN / VI / TH)
+local I18N = { langs = { "English", "Tiếng Việt", "ไทย" }, cur = "en", recs = {}, tabs = {}, listeners = {} }
+local LANG_CODE = { ["English"] = "en", ["Tiếng Việt"] = "vi", ["ไทย"] = "th", en = "en", vi = "vi", th = "th" }
+local LANG_NAME = { en = "English", vi = "Tiếng Việt", th = "ไทย" }
+local LANG_FILE = "MarvenRiz_Lang.txt"
+pcall(function()
+	if isfile and isfile(LANG_FILE) then
+		local raw = tostring(readfile(LANG_FILE)):gsub("%s", "")
+		if LANG_CODE[raw] then I18N.cur = LANG_CODE[raw] end
+	end
 end)
+
+-- phrase table {English, Tiếng Việt, ไทย}; matched longest-first at word boundaries, anything missing stays English
+local PHRASES = {
+	-- tabs / pages / sections
+	{"Setting","Cài đặt","ตั้งค่า"}, {"Other","Khác","อื่น ๆ"}, {"Main","Chính","หลัก"}, {"Config","Cấu hình","คอนฟิก"},
+	{"Profiles","Hồ sơ","โปรไฟล์"}, {"Profile","Hồ sơ","โปรไฟล์"}, {"New profile","Hồ sơ mới","โปรไฟล์ใหม่"},
+	{"Island & Store","Đảo & Kho","เกาะและคลัง"}, {"Weapon Craft","Chế tạo vũ khí","คราฟต์อาวุธ"},
+	{"Fishing","Câu cá","ตกปลา"}, {"Random","Random","สุ่ม"}, {"Guarantee","Đảm bảo","การันตี"}, {"Progress","Tiến độ","ความคืบหน้า"},
+	{"Status","Trạng thái","สถานะ"}, {"Farm","Farm","ฟาร์ม"}, {"Boss","Boss","บอส"}, {"Raid Gate","Cổng Raid","ประตูเรด"},
+	{"Language","Ngôn ngữ","ภาษา"}, {"Automation","Tự động hóa","ระบบอัตโนมัติ"}, {"Utilities","Tiện ích","ยูทิลิตี้"}, {"Settings","Cài đặt","ตั้งค่า"},
+	{"Combat","Chiến đấu","การต่อสู้"}, {"Interface","Giao diện","อินเทอร์เฟซ"},
+	-- farm / mob
+	{"Auto Farm Items","Tự động farm vật phẩm","ฟาร์มไอเทมอัตโนมัติ"}, {"Auto Farm","Tự động farm","ฟาร์มอัตโนมัติ"},
+	{"Auto Farm / Auto Boss is OFF","Auto Farm / Auto Boss đang TẮT","Auto Farm / Auto Boss ปิดอยู่"},
+	{"Auto Farm teleports to the nearest mob with this name.","Auto Farm dịch chuyển đến quái gần nhất có tên này.","Auto Farm จะวาร์ปไปหามอนสเตอร์ที่ใกล้ที่สุดที่มีชื่อนี้"},
+	{"Auto Farm will attack: ","Auto Farm sẽ đánh: ","Auto Farm จะโจมตี: "},
+	{"Select Mob","Chọn quái","เลือกมอนสเตอร์"}, {"Target Mob","Quái mục tiêu","มอนสเตอร์เป้าหมาย"},
+	{"Target selected","Đã chọn mục tiêu","เลือกเป้าหมายแล้ว"}, {"Target: ","Mục tiêu: ","เป้าหมาย: "}, {"(none)","(chưa có)","(ไม่มี)"},
+	{"Pick a mob from the list on the right.","Chọn quái từ danh sách bên phải.","เลือกมอนสเตอร์จากรายการด้านขวา"},
+	{"Pick a weapon on the left.","Chọn vũ khí ở bên trái.","เลือกอาวุธทางด้านซ้าย"},
+	{"Scanning...","Đang quét...","กำลังสแกน..."}, {"Wait 1-2 seconds.","Chờ 1-2 giây.","รอ 1-2 วินาที"},
+	{"Loading drop list...","Đang tải danh sách vật phẩm rơi...","กำลังโหลดรายการดรอป..."}, {"Reading...","Đang đọc...","กำลังอ่าน..."},
+	{"Showing: ","Đang hiện: ","แสดง: "}, {" groups / "," nhóm / "," กลุ่ม / "}, {" mobs"," quái"," มอนสเตอร์"},
+	{"Farming","Đang farm","กำลังฟาร์ม"}, {"farming","đang farm","กำลังฟาร์ม"},
+	-- boss
+	{"Boss Selection","Chọn boss","เลือกบอส"}, {"Select bosses","Chọn các boss","เลือกบอส (หลายตัว)"}, {"Select boss","Chọn boss","เลือกบอส"},
+	{"Auto Boss Summon","Tự động gọi boss","เรียกบอสอัตโนมัติ"}, {"Auto Boss","Tự động đánh boss","ตีบอสอัตโนมัติ"},
+	{"Boss spawn: ","Boss xuất hiện: ","บอสเกิด: "}, {"Boss spawn","Boss xuất hiện","บอสเกิด"},
+	{"Fighting ","Đang đánh ","กำลังสู้กับ "}, {"Boss defeated - next round","Đã hạ boss - vòng tiếp theo","ฆ่าบอสแล้ว - รอบถัดไป"},
+	{"Boss killed instantly - next round","Boss chết ngay - vòng tiếp theo","บอสตายทันที - รอบถัดไป"},
+	{"Boss defeated - checking materials","Đã hạ boss - kiểm tra nguyên liệu","ฆ่าบอสแล้ว - ตรวจสอบวัตถุดิบ"},
+	{"Summoned - waiting for the boss","Đã gọi - chờ boss xuất hiện","เรียกแล้ว - รอบอสเกิด"},
+	{"Boss did not appear - rechecking materials (no blind re-summon)","Boss không xuất hiện - kiểm tra lại nguyên liệu (không gọi mù)","บอสไม่เกิด - ตรวจสอบวัตถุดิบอีกครั้ง (ไม่เรียกซ้ำมั่ว)"},
+	{"Boss did not appear - retrying","Boss không xuất hiện - thử lại","บอสไม่เกิด - ลองใหม่"},
+	{"Boss did not appear - rechecking","Boss không xuất hiện - kiểm tra lại","บอสไม่เกิด - ตรวจสอบอีกครั้ง"},
+	{"Boss did not spawn (missing items?) - retry ","Boss không xuất hiện (thiếu vật phẩm?) - thử lại ","บอสไม่เกิด (ไอเทมไม่พอ?) - ลองใหม่ "},
+	{"Summon failed 3 times - pausing 10s","Gọi thất bại 3 lần - tạm dừng 10 giây","เรียกล้มเหลว 3 ครั้ง - หยุดพัก 10 วินาที"},
+	{"Summon not accepted (no boss, nothing consumed) - retry ","Gọi không được chấp nhận (không có boss, không mất đồ) - thử lại ","เรียกไม่สำเร็จ (ไม่มีบอส ไม่เสียของ) - ลองใหม่ "},
+	{"Summon not accepted (nothing consumed) - retry ","Gọi không được chấp nhận (không mất đồ) - thử lại ","เรียกไม่สำเร็จ (ไม่เสียของ) - ลองใหม่ "},
+	{"Summon not registered - retry ","Gọi chưa được ghi nhận - thử lại ","เรียกยังไม่ถูกบันทึก - ลองใหม่ "},
+	{"Summon remote not found","Không tìm thấy remote gọi boss","ไม่พบ remote สำหรับเรียกบอส"},
+	{"Summon NPC not available","NPC gọi không khả dụng","NPC เรียกบอสใช้งานไม่ได้"},
+	{"Summon Raid prompt not available","Prompt Summon Raid không khả dụng","Prompt Summon Raid ใช้งานไม่ได้"},
+	{"Summoning ","Đang gọi ","กำลังเรียก "}, {"Summoned","Đã gọi","เรียกแล้ว"},
+	{"Server ignored the packet - trying next to the NPC...","Server bỏ qua gói tin - thử đứng cạnh NPC...","เซิร์ฟเวอร์ไม่สนใจแพ็กเก็ต - ลองยืนข้าง NPC..."},
+	{"Going to the summon NPC...","Đang đi đến NPC gọi boss...","กำลังไปหา NPC เรียกบอส..."}, {"Going to ","Đang đi đến ","กำลังไปที่ "},
+	{"Could not stay at the NPC - retry ","Không thể đứng ở NPC - thử lại ","ยืนที่ NPC ไม่ได้ - ลองใหม่ "},
+	{"Clicked the NPC - checking...","Đã bấm NPC - đang kiểm tra...","คลิก NPC แล้ว - กำลังตรวจสอบ..."},
+	{"Taking Sun + Cloud out of the inventory...","Đang lấy Sun + Cloud ra khỏi túi...","กำลังนำ Sun + Cloud ออกจากช่องเก็บของ..."},
+	{"Could not take Sun / Cloud out - retry ","Không lấy được Sun / Cloud - thử lại ","นำ Sun / Cloud ออกไม่ได้ - ลองใหม่ "},
+	{"Missing Sun/Cloud - fighting Cloud Pirate","Thiếu Sun/Cloud - đánh Cloud Pirate","ขาด Sun/Cloud - สู้กับ Cloud Pirate"},
+	{"No Von Soul - farming Jester","Không có Von Soul - farm Jester","ไม่มี Von Soul - ฟาร์ม Jester"},
+	{"No Von Soul (Backpack or storage)","Không có Von Soul (túi hoặc kho)","ไม่มี Von Soul (กระเป๋าหรือคลัง)"},
+	{"Taking 1 Von Soul...","Đang lấy 1 Von Soul...","กำลังนำ Von Soul 1 ชิ้นออก..."},
+	{"Executor has no fireclickdetector","Executor không có fireclickdetector","Executor ไม่มี fireclickdetector"},
+	{"Turn off the other Auto Boss toggles first","Hãy tắt các Auto Boss khác trước","ปิด Auto Boss อื่นก่อน"},
+	{"Paused: boss did not spawn in ","Tạm dừng: boss không xuất hiện trong ","หยุดชั่วคราว: บอสไม่เกิดภายใน "},
+	{"(check materials)","(kiểm tra nguyên liệu)","(ตรวจสอบวัตถุดิบ)"},
+	{"STOPPED: one summon consumed ","ĐÃ DỪNG: một lần gọi đã tiêu tốn ","หยุดแล้ว: การเรียกหนึ่งครั้งใช้ไป "},
+	{"STOPPED summoning: ","ĐÃ DỪNG gọi: ","หยุดเรียกแล้ว: "}, {"(expected ","(dự kiến ","(คาดว่า "},
+	{"Materials protected.","Nguyên liệu được bảo vệ.","วัตถุดิบถูกป้องกันไว้"},
+	{"Waiting for ","Đang chờ ","กำลังรอ "}, {"Waiting","Đang chờ","กำลังรอ"}, {"Need ","Cần ","ต้องการ "}, {"(have ","(đang có ","(มี "},
+	{" - farming "," - đang farm "," - ฟาร์ม "}, {"Godzilla + ","Godzilla + ","Godzilla + "}, {"Krampus + ","Krampus + ","Krampus + "}, {"retry ","thử lại ","ลองใหม่ "},
+	{"not found","không tìm thấy","ไม่พบ"}, {"Error: ","Lỗi: ","ข้อผิดพลาด: "},
+	-- raid gate / castle
+	{"Auto Open Raid Gate","Tự động mở cổng Raid","เปิดประตูเรดอัตโนมัติ"}, {"Auto Open Gate","Tự động mở cổng","เปิดประตูอัตโนมัติ"},
+	{"Auto ALL Raid","Tự động tất cả Raid","เรดทั้งหมดอัตโนมัติ"}, {"Auto Skip Wave","Tự động bỏ qua wave","ข้ามเวฟอัตโนมัติ"},
+	{"Auto Replay","Tự động chơi lại","เล่นซ้ำอัตโนมัติ"}, {"(until out of tickets)","(đến khi hết vé)","(จนกว่าตั๋วจะหมด)"},
+	{"Auto Claim","Tự động nhận","รับอัตโนมัติ"}, {"(when cur/max is full)","(khi cur/max đầy)","(เมื่อ cur/max เต็ม)"},
+	{"Check / claim now","Kiểm tra / nhận ngay","ตรวจสอบ / รับทันที"}, {"Gate","Cổng","ประตู"},
+	{"Turn off Auto Farm / Auto Boss first","Hãy tắt Auto Farm / Auto Boss trước","ปิด Auto Farm / Auto Boss ก่อน"},
+	{"Gate open - waiting to enter the raid","Cổng đã mở - chờ vào raid","ประตูเปิดแล้ว - รอเข้าเรด"},
+	{"Gate used - waiting for the teleport (no new ticket)","Đã dùng cổng - chờ dịch chuyển (không tốn vé mới)","ใช้ประตูแล้ว - รอวาร์ป (ไม่เสียตั๋วใหม่)"},
+	{"Out of ","Hết ","หมด "}, {"Inventory remote not found","Không tìm thấy remote túi đồ","ไม่พบ remote ของช่องเก็บของ"},
+	{"Could not take out ","Không lấy ra được ","นำออกไม่ได้ "}, {"Opening ","Đang mở ","กำลังเปิด "}, {" gate..."," cổng..."," ประตู..."},
+	{"Ticket used - waiting for the teleport","Đã dùng vé - chờ dịch chuyển","ใช้ตั๋วแล้ว - รอวาร์ป"},
+	{"Gate did not appear","Cổng không xuất hiện","ประตูไม่ปรากฏ"},
+	{"Stopped after 3 failures - toggle off/on to retry","Đã dừng sau 3 lần thất bại - tắt/bật lại để thử","หยุดหลังล้มเหลว 3 ครั้ง - ปิด/เปิดใหม่เพื่อลองอีกครั้ง"},
+	{"ON - Auto Start / Farm / Replay","BẬT - Tự động Start / Farm / Replay","เปิด - Start / Farm / Replay อัตโนมัติ"},
+	{"Opening Rush gate...","Đang mở cổng Rush...","กำลังเปิดประตู Rush..."}, {"Opening Raid gate...","Đang mở cổng Raid...","กำลังเปิดประตู Raid..."},
+	{"Leaving raid map... (","Đang rời map raid... (","กำลังออกจากแมพเรด... ("}, {"Could not leave the raid map","Không rời được map raid","ออกจากแมพเรดไม่ได้"},
+	{"Raiding (no Gold task attached)","Đang raid (không có nhiệm vụ Gold)","กำลังเรด (ไม่มีงาน Gold)"},
+	{"[TEST] would ","[TEST] sẽ ","[TEST] จะ "}, {"(spending is off)","(tắt chi tiêu)","(ปิดการใช้จ่าย)"},
+	{"ON","BẬT","เปิด"}, {"OFF","TẮT","ปิด"},
+	-- weapons / skills
+	{"Weapon lock","Khóa vũ khí","ล็อกอาวุธ"}, {"Weapons","Vũ khí","อาวุธ"}, {"Weapon","Vũ khí","อาวุธ"},
+	{"(max ","(tối đa ","(สูงสุด "}, {"(select up to ","(chọn tối đa ","(เลือกได้สูงสุด "},
+	{" weapons allowed."," vũ khí được phép."," อาวุธที่อนุญาต"}, {"Only ","Chỉ ","เพียง "},
+	{"Deselect one to pick another.","Bỏ chọn một cái để chọn cái khác.","ยกเลิกเลือกอันหนึ่งเพื่อเลือกอันอื่น"},
+	{"Removed weapons you no longer have.","Đã gỡ các vũ khí bạn không còn.","นำอาวุธที่คุณไม่มีแล้วออก"},
+	{"Auto Skills","Tự động kỹ năng","สกิลอัตโนมัติ"}, {"(every selected weapon)","(mọi vũ khí đã chọn)","(ทุกอาวุธที่เลือก)"},
+	{"Skill status","Trạng thái kỹ năng","สถานะสกิล"}, {"Last cast: ","Lần dùng cuối: ","ใช้ล่าสุด: "},
+	{"Autu Transform","Tự động biến hình","แปลงร่างอัตโนมัติ"}, {"Auto Transform","Tự động biến hình","แปลงร่างอัตโนมัติ"},
+	{"Farm Position","Vị trí farm","ตำแหน่งฟาร์ม"}, {"Attack Position","Vị trí đánh","ตำแหน่งโจมตี"},
+	{"Follow Distance","Khoảng cách bám","ระยะติดตาม"}, {"Scan Range","Phạm vi quét","ระยะสแกน"},
+	-- ESP / island
+	{"Enable ESP","Bật ESP","เปิด ESP"}, {"Highlight Color","Màu viền sáng","สีไฮไลต์"}, {"Highlight","Viền sáng","ไฮไลต์"},
+	{"(outline)","(viền)","(เส้นขอบ)"}, {"Billboard","Bảng tên","ป้ายชื่อ"}, {"(HP + name)","(HP + tên)","(HP + ชื่อ)"},
+	{"Island Color","Màu đảo","สีเกาะ"}, {"Island","Đảo","เกาะ"}, {"Nearest islands","Đảo gần nhất","เกาะที่ใกล้ที่สุด"},
+	{"Teleport to Island","Dịch chuyển đến đảo","วาร์ปไปเกาะ"}, {"Teleport","Dịch chuyển","วาร์ป"},
+	{"Select an island first.","Hãy chọn đảo trước.","กรุณาเลือกเกาะก่อน"}, {"No islands found.","Không tìm thấy đảo.","ไม่พบเกาะ"},
+	{"Current: ","Hiện tại: ","ปัจจุบัน: "}, {"Turn on Island ESP to see them.","Bật Island ESP để xem.","เปิด Island ESP เพื่อดู"},
+	-- menu / graphics
+	{"Menu & Graphics","Menu & Đồ họa","เมนูและกราฟิก"}, {"Layout","Bố cục","เลย์เอาต์"}, {"Menu Size","Kích thước menu","ขนาดเมนู"},
+	{"Farm, Boss and Raid Gate pages","Các trang Farm, Boss và Cổng Raid","หน้า Farm, Boss และ Raid Gate"},
+	{"Small / Medium / Large","Nhỏ / Vừa / Lớn","เล็ก / กลาง / ใหญ่"},
+	{"Disable VFX, Disable Screen Shake","Tắt VFX, tắt rung màn hình","ปิด VFX, ปิดจอสั่น"}, {"Disable VFX","Tắt VFX","ปิด VFX"},
+	{"Ultra Low VFX","VFX siêu thấp","VFX ต่ำสุด"}, {"(max FPS)","(FPS tối đa)","(FPS สูงสุด)"},
+	{"Strongest: shadows, bloom/blur, materials, textures, water, fog. For weak devices","Mạnh nhất: bóng đổ, bloom/blur, vật liệu, texture, nước, sương mù. Dành cho máy yếu","แรงสุด: เงา, bloom/blur, วัสดุ, เท็กซ์เจอร์, น้ำ, หมอก สำหรับเครื่องสเปกต่ำ"},
+	{"Map Culling","Ẩn map xa","ซ่อนแมพที่ไกล"}, {"(keep current area only)","(chỉ giữ khu vực hiện tại)","(เก็บเฉพาะพื้นที่ปัจจุบัน)"},
+	{"Hides far map pieces, restores them automatically when an Auto feature teleports you. Terrain is not affected","Ẩn các phần map ở xa, tự khôi phục khi tính năng Auto dịch chuyển bạn. Terrain không bị ảnh hưởng","ซ่อนส่วนแมพที่ไกล และคืนค่าอัตโนมัติเมื่อฟีเจอร์ Auto วาร์ปคุณ ไม่กระทบ Terrain"},
+	{"Map Keep Radius","Bán kính giữ map","รัศมีเก็บแมพ"},
+	{"Smaller = more FPS, larger = safer","Nhỏ hơn = nhiều FPS hơn, lớn hơn = an toàn hơn","เล็กลง = FPS มากขึ้น, ใหญ่ขึ้น = ปลอดภัยกว่า"},
+	{"Auto-load after map change","Tự tải lại sau khi đổi map","โหลดอัตโนมัติหลังเปลี่ยนแมพ"},
+	{"OFF = the script will not reload / resume Auto Rank by itself after you leave or rejoin a map (Auto Rank raids then need a manual re-execute)","TẮT = script sẽ không tự tải lại / tiếp tục Auto Rank sau khi bạn rời hoặc vào lại map (raid Auto Rank khi đó cần chạy lại thủ công)","ปิด = สคริปต์จะไม่โหลด/ทำ Auto Rank ต่อเองหลังคุณออกหรือเข้าแมพใหม่ (เรด Auto Rank ต้องรันสคริปต์ใหม่เอง)"},
+	-- random / stats / rank
+	{"Auto Random Chance","Tự động Random Chance","สุ่ม Random Chance อัตโนมัติ"}, {"Auto Random Stats","Tự động random chỉ số","สุ่มสเตตัสอัตโนมัติ"},
+	{"Stats Status","Trạng thái chỉ số","สถานะสเตตัส"}, {"Stats Key","Chìa khóa chỉ số","กุญแจสเตตัส"},
+	{"Stats","Chỉ số","สเตตัส"}, {"(multi-select)","(chọn nhiều)","(เลือกหลายรายการ)"},
+	{"Amount per roll","Số lượng mỗi lần quay","จำนวนต่อการสุ่ม"}, {"Use Gems when out of","Dùng Gems khi hết","ใช้ Gems เมื่อหมด"},
+	{"Remaining: ","Còn lại: ","คงเหลือ: "}, {"No rolls yet.","Chưa quay lần nào.","ยังไม่ได้สุ่ม"},
+	{"Auto Rank Up","Tự động lên Rank","อัพแรงก์อัตโนมัติ"}, {"Auto Rank","Tự động Rank","แรงก์อัตโนมัติ"},
+	{"Rank up","Lên Rank","อัพแรงก์"}, {"Target rank","Rank mục tiêu","แรงก์เป้าหมาย"},
+	-- items / store
+	{"Auto Store Items","Tự động cất vật phẩm","เก็บไอเทมอัตโนมัติ"}, {"Auto Store","Tự động cất đồ","เก็บของอัตโนมัติ"},
+	{"Items","Vật phẩm","ไอเทม"}, {"(empty = all)","(để trống = tất cả)","(ว่าง = ทั้งหมด)"}, {"Select items","Chọn vật phẩm","เลือกไอเทม"},
+	{"Item status","Trạng thái vật phẩm","สถานะไอเทม"}, {"Refresh item list","Làm mới danh sách vật phẩm","รีเฟรชรายการไอเทม"},
+	{"Select at least one item.","Hãy chọn ít nhất một vật phẩm.","เลือกอย่างน้อยหนึ่งไอเทม"},
+	{"Waiting for a boss that drops the selected items.","Đang chờ boss rơi vật phẩm đã chọn.","กำลังรอบอสที่ดรอปไอเทมที่เลือก"},
+	{"Drop list ready.","Danh sách vật phẩm rơi đã sẵn sàng.","รายการดรอปพร้อมแล้ว"}, {"Items found: ","Đã tìm thấy vật phẩm: ","พบไอเทม: "},
+	-- fishing / craft / grimoire
+	{"Auto Fishing","Tự động câu cá","ตกปลาอัตโนมัติ"}, {"Auto walk to fishing spot","Tự động đi đến điểm câu cá","เดินไปจุดตกปลาอัตโนมัติ"},
+	{"Paused: boss / farm target active.","Tạm dừng: đang có mục tiêu boss / farm.","หยุดชั่วคราว: มีเป้าหมายบอส / ฟาร์มอยู่"},
+	{"No 'Fishing' prompt found.","Không tìm thấy prompt 'Fishing'.","ไม่พบ prompt 'Fishing'"},
+	{"Too far - walk closer.","Quá xa - hãy lại gần hơn.","ไกลเกินไป - เดินเข้าไปใกล้ ๆ"},
+	{"Moved to the fishing spot.","Đã đến điểm câu cá.","ไปถึงจุดตกปลาแล้ว"}, {"Fishing...","Đang câu cá...","กำลังตกปลา..."},
+	{"FishingEvent remote not found.","Không tìm thấy remote FishingEvent.","ไม่พบ remote FishingEvent"}, {"Clicking: ","Đang bấm: ","กำลังคลิก: "},
+	{"Craft x1","Chế tạo x1","คราฟต์ x1"}, {"Cannot craft","Không thể chế tạo","คราฟต์ไม่ได้"}, {"Craft","Chế tạo","คราฟต์"},
+	{"Recipe","Công thức","สูตร"}, {"ready to craft","sẵn sàng chế tạo","พร้อมคราฟต์"}, {"missing items","thiếu vật phẩm","ไอเทมไม่ครบ"},
+	{"Grimoire status","Trạng thái Grimoire","สถานะ Grimoire"}, {"Auto Grimoire","Tự động Grimoire","Grimoire อัตโนมัติ"},
+	{"(craft, farm missing orbs)","(chế tạo, farm orb còn thiếu)","(คราฟต์ ฟาร์มออร์บที่ขาด)"},
+	{"You already have ","Bạn đã có ","คุณมี "}, {" - Auto is blocked"," - Auto bị chặn"," - Auto ถูกบล็อก"},
+	{"You already own ","Bạn đã sở hữu ","คุณมี "}, {"Needs: ","Cần: ","ต้องการ: "}, {"Crafting ","Đang chế tạo ","กำลังคราฟต์ "},
+	{"No farm source for ","Không có nguồn farm cho ","ไม่มีแหล่งฟาร์มสำหรับ "},
+	{"Waiting for you to get: ","Đang chờ bạn lấy: ","กำลังรอให้คุณหา: "}, {"(no auto farm for it)","(không có auto farm cho nó)","(ไม่มีฟาร์มอัตโนมัติ)"},
+	{"Last claimed: ","Nhận lần cuối: ","รับล่าสุด: "}, {"(total ","(tổng ","(รวม "},
+	-- config tab
+	{"How to use","Cách dùng","วิธีใช้"},
+	{"Pick a profile, press Save to store all your current settings, and Load to restore them later. Turn on Auto-load to restore it every time the script starts.","Chọn một hồ sơ, bấm Save để lưu toàn bộ cài đặt hiện tại và Load để khôi phục sau. Bật Auto-load để tự khôi phục mỗi khi script khởi động.","เลือกโปรไฟล์ กด Save เพื่อบันทึกการตั้งค่าทั้งหมด และ Load เพื่อโหลดกลับมา เปิด Auto-load เพื่อโหลดอัตโนมัติทุกครั้งที่สคริปต์เริ่มทำงาน"},
+	{"Which saved setup to use","Dùng cấu hình đã lưu nào","ใช้การตั้งค่าที่บันทึกไว้อันไหน"},
+	{"Save current settings into the selected profile","Lưu cài đặt hiện tại vào hồ sơ đã chọn","บันทึกการตั้งค่าปัจจุบันลงในโปรไฟล์ที่เลือก"},
+	{"Apply the selected profile","Áp dụng hồ sơ đã chọn","ใช้โปรไฟล์ที่เลือก"},
+	{"Auto-load on start","Tự tải khi khởi động","โหลดอัตโนมัติเมื่อเริ่ม"},
+	{"Load the selected profile automatically next time","Tự tải hồ sơ đã chọn vào lần sau","โหลดโปรไฟล์ที่เลือกอัตโนมัติในครั้งถัดไป"},
+	{"Type a name, press Enter","Nhập tên, bấm Enter","พิมพ์ชื่อแล้วกด Enter"},
+	{"Saved profile: ","Đã lưu hồ sơ: ","บันทึกโปรไฟล์แล้ว: "}, {"Loaded profile: ","Đã tải hồ sơ: ","โหลดโปรไฟล์แล้ว: "},
+	{"Auto-load: ","Tự tải: ","โหลดอัตโนมัติ: "}, {"Auto-load turned off","Đã tắt tự tải","ปิดการโหลดอัตโนมัติแล้ว"},
+	{"Failed (your executor may not support file saving)","Thất bại (executor của bạn có thể không hỗ trợ lưu file)","ล้มเหลว (executor ของคุณอาจไม่รองรับการบันทึกไฟล์)"},
+	{" selected - press Save to create it"," đã chọn - bấm Save để tạo"," ถูกเลือกแล้ว - กด Save เพื่อสร้าง"},
+	{"Pick a color: ","Chọn màu: ","เลือกสี: "}, {" - click to open the palette"," - bấm để mở bảng màu"," - คลิกเพื่อเปิดจานสี"},
+	{"Save","Lưu","บันทึก"}, {"Load","Tải","โหลด"},
+}
+
+local cache, ccount = {}, 0
+local EXACT, BYFIRST = {}, {}
+for _, p in ipairs(PHRASES) do EXACT[p[1]] = p end
+do
+	for en, p in pairs(EXACT) do
+		local b = en:byte(1)
+		BYFIRST[b] = BYFIRST[b] or {}
+		table.insert(BYFIRST[b], p)
+	end
+	for _, list in pairs(BYFIRST) do table.sort(list, function(a, b) return #a[1] > #b[1] end) end
+end
+local function isAlnum(b) return b and ((b >= 48 and b <= 57) or (b >= 65 and b <= 90) or (b >= 97 and b <= 122)) end
+
+local function translate(s, idx)
+	local ex = EXACT[s]
+	if ex then return ex[idx] end
+	local out, i, n = {}, 1, #s
+	while i <= n do
+		local hit
+		local list = BYFIRST[s:byte(i)]
+		if list then
+			for _, p in ipairs(list) do
+				local en = p[1]
+				local len = #en
+				if s:sub(i, i + len - 1) == en
+					and not (isAlnum(en:byte(1)) and isAlnum(s:byte(i - 1)))
+					and not (isAlnum(en:byte(len)) and isAlnum(s:byte(i + len))) then
+					hit = p
+					break
+				end
+			end
+		end
+		if hit then
+			out[#out + 1] = hit[idx]
+			i = i + #hit[1]
+		else
+			out[#out + 1] = s:sub(i, i)
+			i = i + 1
+		end
+	end
+	return table.concat(out)
+end
+
+local function T(s)
+	if type(s) ~= "string" or s == "" or I18N.cur == "en" then return s end
+	local hit = cache[s]
+	if hit then return hit end
+	local out = translate(s, I18N.cur == "vi" and 2 or 3)
+	if ccount > 1500 then cache, ccount = {}, 0 end
+	cache[s] = out
+	ccount = ccount + 1
+	return out
+end
+
+function I18N.track(title, desc, ph)
+	local rec = { title = title, desc = desc, ph = ph, lt = T(title), ld = T(desc), lp = T(ph) }
+	I18N.recs[#I18N.recs + 1] = rec
+	return rec
+end
+
+local function relabel(rec)
+	local fr = rec.frame
+	if not (fr and fr.Parent) then return end
+	local nt, nd, np = T(rec.title), T(rec.desc), T(rec.ph)
+	for _, d in ipairs(fr:GetDescendants()) do
+		if d:IsA("TextLabel") then
+			if rec.lt and rec.lt ~= "" and d.Text == rec.lt then d.Text = nt
+			elseif rec.ld and rec.ld ~= "" and d.Text == rec.ld then d.Text = nd end
+		elseif d:IsA("TextBox") and rec.lp and rec.lp ~= "" and d.PlaceholderText == rec.lp then
+			d.PlaceholderText = np
+		end
+	end
+	rec.lt, rec.ld, rec.lp = nt, nd, np
+end
+
+function I18N.name() return LANG_NAME[I18N.cur] end
+function I18N.set(v)
+	local code = LANG_CODE[v]
+	if not code or code == I18N.cur then return end
+	I18N.cur = code
+	cache, ccount = {}, 0
+	pcall(function() if writefile then writefile(LANG_FILE, code) end end)
+	for _, rec in ipairs(I18N.recs) do pcall(relabel, rec) end
+	for _, t in ipairs(I18N.tabs) do
+		pcall(function() if t.label and t.label.Parent then t.label.Text = T(t.name) end end)
+	end
+	for _, fn in ipairs(I18N.listeners) do pcall(fn) end
+end
+Library.I18N, Library.T = I18N, T
+
+---------------------------------------------------------------- notifications
+local noteGui
+function Library:Notify(o)
+	o = o or {}
+	if not (noteGui and noteGui.Parent) then
+		noteGui = Instance.new("ScreenGui")
+		noteGui.Name, noteGui.ResetOnSpawn, noteGui.DisplayOrder = "RedzNotify", false, 1000
+		noteGui.Parent = guiParent()
+		local holder = Instance.new("Frame", noteGui)
+		holder.Name, holder.BackgroundTransparency = "Holder", 1
+		holder.Size, holder.Position = UDim2.new(0, 240, 1, -20), UDim2.new(1, -250, 0, 0)
+		local l = Instance.new("UIListLayout", holder)
+		l.VerticalAlignment, l.Padding = Enum.VerticalAlignment.Bottom, UDim.new(0, 6)
+	end
+	local f = Instance.new("TextLabel")
+	f.Size, f.AutomaticSize = UDim2.new(1, 0, 0, 40), Enum.AutomaticSize.Y
+	f.BackgroundColor3, f.BorderSizePixel = Color3.fromRGB(25, 25, 25), 0
+	f.TextColor3, f.Font, f.TextSize = Color3.fromRGB(240, 240, 240), Enum.Font.GothamMedium, 12
+	f.TextWrapped, f.TextXAlignment = true, Enum.TextXAlignment.Left
+	f.Text = T(tostring(o.Title or "Notification")) .. "\n" .. T(tostring(o.Description or ""))
+	Instance.new("UICorner", f).CornerRadius = UDim.new(0, 6)
+	local pad = Instance.new("UIPadding", f)
+	pad.PaddingTop, pad.PaddingBottom = UDim.new(0, 8), UDim.new(0, 8)
+	pad.PaddingLeft, pad.PaddingRight = UDim.new(0, 10), UDim.new(0, 10)
+	f.Parent = noteGui.Holder
+	task.delay(o.Duration or 3, function() f:Destroy() end)
+end
+
+---------------------------------------------------------------- color palette popup
+local ColorPopup
+local function openColorPopup(title, color, onChange)
+	local UIS = game:GetService("UserInputService")
+	local accent = Win and Win.Accent or Color3.fromRGB(20, 85, 230)
+	local h, sat, val = color:ToHSV()
+	local P = ColorPopup
+	if not P or not P.frame.Parent then
+		local gui = findRedzGui()
+		if not gui then return end
+		P = {}
+		ColorPopup = P
+		local function corner(o, r) local c = Instance.new("UICorner", o); c.CornerRadius = UDim.new(0, r); return c end
+		local function stroke(o, col, th) local st = Instance.new("UIStroke", o); st.Color, st.Thickness = col, th; return st end
+
+		local f = Instance.new("Frame")
+		f.Name, f.Active, f.BorderSizePixel, f.ZIndex = "ColorPalette", true, 0, 100
+		f.BackgroundColor3 = Color3.fromRGB(10, 12, 18)
+		f.AnchorPoint, f.Position, f.Size = Vector2.new(0.5, 0.5), UDim2.new(0.5, 0, 0.5, 0), UDim2.fromOffset(250, 216)
+		corner(f, 10); stroke(f, accent, 1.5)
+		f.Parent = gui
+		P.frame = f
+
+		local t = Instance.new("TextLabel")
+		t.BackgroundTransparency, t.Position, t.Size = 1, UDim2.fromOffset(12, 6), UDim2.fromOffset(200, 22)
+		t.Font, t.TextSize, t.TextXAlignment = Enum.Font.GothamBold, 12, Enum.TextXAlignment.Left
+		t.TextColor3, t.Text = Color3.fromRGB(238, 242, 250), "Color"
+		t.Parent = f
+		P.title = t
+
+		local x = Instance.new("TextButton")
+		x.Text, x.Font, x.TextSize, x.AutoButtonColor = "X", Enum.Font.GothamBold, 12, false
+		x.TextColor3, x.BackgroundTransparency = Color3.fromRGB(150, 165, 195), 1
+		x.AnchorPoint, x.Position, x.Size = Vector2.new(1, 0), UDim2.new(1, -6, 0, 6), UDim2.fromOffset(22, 22)
+		x.Parent = f
+		x.Activated:Connect(function() f.Visible = false end)
+
+		-- saturation / value square
+		local sv = Instance.new("Frame")
+		sv.Name, sv.BorderSizePixel = "SV", 0
+		sv.Position, sv.Size = UDim2.fromOffset(12, 34), UDim2.fromOffset(192, 132)
+		corner(sv, 4)
+		sv.Parent = f
+		local white = Instance.new("Frame")
+		white.BorderSizePixel, white.Size, white.BackgroundColor3 = 0, UDim2.fromScale(1, 1), Color3.new(1, 1, 1)
+		corner(white, 4)
+		local wg = Instance.new("UIGradient", white)
+		wg.Transparency = NumberSequence.new(0, 1)
+		white.Parent = sv
+		local black = Instance.new("Frame")
+		black.BorderSizePixel, black.Size, black.BackgroundColor3 = 0, UDim2.fromScale(1, 1), Color3.new(0, 0, 0)
+		corner(black, 4)
+		local bg = Instance.new("UIGradient", black)
+		bg.Rotation, bg.Transparency = 90, NumberSequence.new(1, 0)
+		black.Parent = sv
+		local svCur = Instance.new("Frame")
+		svCur.BackgroundTransparency, svCur.Size, svCur.AnchorPoint = 1, UDim2.fromOffset(12, 12), Vector2.new(0.5, 0.5)
+		corner(svCur, 6); stroke(svCur, Color3.new(1, 1, 1), 2)
+		svCur.Parent = sv
+		P.sv, P.svCur = sv, svCur
+
+		-- hue bar
+		local hue = Instance.new("Frame")
+		hue.Name, hue.BorderSizePixel, hue.BackgroundColor3 = "Hue", 0, Color3.new(1, 1, 1)
+		hue.Position, hue.Size = UDim2.fromOffset(212, 34), UDim2.fromOffset(24, 132)
+		corner(hue, 4)
+		local hg = Instance.new("UIGradient", hue)
+		hg.Rotation = 90
+		hg.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 0, 0)), ColorSequenceKeypoint.new(1 / 6, Color3.fromRGB(255, 255, 0)),
+			ColorSequenceKeypoint.new(2 / 6, Color3.fromRGB(0, 255, 0)), ColorSequenceKeypoint.new(3 / 6, Color3.fromRGB(0, 255, 255)),
+			ColorSequenceKeypoint.new(4 / 6, Color3.fromRGB(0, 0, 255)), ColorSequenceKeypoint.new(5 / 6, Color3.fromRGB(255, 0, 255)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 0, 0)),
+		})
+		hue.Parent = f
+		local hueCur = Instance.new("Frame")
+		hueCur.BackgroundColor3, hueCur.Size, hueCur.AnchorPoint = Color3.new(1, 1, 1), UDim2.new(1, 6, 0, 4), Vector2.new(0.5, 0.5)
+		hueCur.BorderSizePixel = 0
+		corner(hueCur, 2); stroke(hueCur, Color3.new(0, 0, 0), 1)
+		hueCur.Parent = hue
+		P.hueCur = hueCur
+
+		-- preview + hex + done
+		local prev = Instance.new("Frame")
+		prev.BorderSizePixel, prev.Position, prev.Size = 0, UDim2.fromOffset(12, 176), UDim2.fromOffset(40, 28)
+		corner(prev, 6); stroke(prev, Color3.fromRGB(60, 70, 90), 1)
+		prev.Parent = f
+		P.prev = prev
+		local hex = Instance.new("TextBox")
+		hex.BackgroundColor3, hex.BorderSizePixel = Color3.fromRGB(18, 22, 32), 0
+		hex.Position, hex.Size = UDim2.fromOffset(60, 176), UDim2.fromOffset(108, 28)
+		hex.Font, hex.TextSize, hex.TextColor3 = Enum.Font.GothamMedium, 12, Color3.fromRGB(238, 242, 250)
+		hex.PlaceholderText, hex.ClearTextOnFocus = "#RRGGBB", false
+		corner(hex, 6)
+		hex.Parent = f
+		P.hex = hex
+		local done = Instance.new("TextButton")
+		done.Text, done.Font, done.TextSize, done.AutoButtonColor = "Done", Enum.Font.GothamBold, 12, false
+		done.TextColor3, done.BackgroundColor3, done.BorderSizePixel = Color3.new(1, 1, 1), accent, 0
+		done.Position, done.Size = UDim2.fromOffset(176, 176), UDim2.fromOffset(62, 28)
+		corner(done, 6)
+		done.Parent = f
+		done.Activated:Connect(function() f.Visible = false end)
+
+		-- keep children above the popup background (ZIndexBehavior.Global)
+		for _, d in ipairs(f:GetDescendants()) do
+			if d:IsA("GuiObject") then
+				local depth, p = 0, d
+				while p ~= f do depth, p = depth + 1, p.Parent end
+				d.ZIndex = f.ZIndex + depth
+			end
+		end
+		black.ZIndex = white.ZIndex + 1
+		svCur.ZIndex = black.ZIndex + 1
+
+		local function render(fire)
+			local c = Color3.fromHSV(P.h, P.s, P.v)
+			sv.BackgroundColor3 = Color3.fromHSV(P.h, 1, 1)
+			svCur.Position = UDim2.fromScale(P.s, 1 - P.v)
+			hueCur.Position = UDim2.fromScale(0.5, P.h)
+			prev.BackgroundColor3 = c
+			hex.Text = string.format("#%02X%02X%02X", math.floor(c.R * 255 + 0.5), math.floor(c.G * 255 + 0.5), math.floor(c.B * 255 + 0.5))
+			if fire and P.onChange then P.onChange(c) end
+		end
+		P.render = render
+
+		local function frac(v, a, size) return math.clamp((v - a) / size, 0, 1) end
+		local dragSV, dragHue, dragWin
+		local function isPress(i) return i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch end
+		local function setSV(i)
+			P.s = frac(i.Position.X, sv.AbsolutePosition.X, sv.AbsoluteSize.X)
+			P.v = 1 - frac(i.Position.Y, sv.AbsolutePosition.Y, sv.AbsoluteSize.Y)
+			render(true)
+		end
+		local function setHue(i)
+			P.h = math.min(frac(i.Position.Y, hue.AbsolutePosition.Y, hue.AbsoluteSize.Y), 0.999)
+			render(true)
+		end
+		sv.InputBegan:Connect(function(i) if isPress(i) then dragSV = true; setSV(i) end end)
+		hue.InputBegan:Connect(function(i) if isPress(i) then dragHue = true; setHue(i) end end)
+		local winStart
+		t.InputBegan:Connect(function(i)
+			if isPress(i) then dragWin = { Vector2.new(i.Position.X, i.Position.Y), f.Position } end
+		end)
+		local conns = {}
+		conns[1] = UIS.InputChanged:Connect(function(i)
+			if i.UserInputType ~= Enum.UserInputType.MouseMovement and i.UserInputType ~= Enum.UserInputType.Touch then return end
+			if dragSV then setSV(i) elseif dragHue then setHue(i)
+			elseif dragWin then
+				local k = f.AbsoluteSize.X / f.Size.X.Offset
+				local d = (Vector2.new(i.Position.X, i.Position.Y) - dragWin[1]) / k
+				local p0 = dragWin[2]
+				f.Position = UDim2.new(p0.X.Scale, p0.X.Offset + d.X, p0.Y.Scale, p0.Y.Offset + d.Y)
+			end
+		end)
+		conns[2] = UIS.InputEnded:Connect(function(i)
+			if isPress(i) then dragSV, dragHue, dragWin = false, false, nil end
+		end)
+		f.Destroying:Connect(function() for _, c in ipairs(conns) do c:Disconnect() end end)
+		hex.FocusLost:Connect(function()
+			local r, g, b = hex.Text:match("^#?(%x%x)(%x%x)(%x%x)$")
+			if r then
+				P.h, P.s, P.v = Color3.fromRGB(tonumber(r, 16), tonumber(g, 16), tonumber(b, 16)):ToHSV()
+				render(true)
+			else
+				render(false)
+			end
+		end)
+	end
+	P.onChange = onChange
+	P.title.Text = T("Pick a color: ") .. T(tostring(title))
+	P.h, P.s, P.v = h, sat, val
+	P.render(false)
+	P.frame.Visible = true
+end
+
+---------------------------------------------------------------- style
+local STYLE = {
+	accent = Color3.fromRGB(20, 85, 230), accent2 = Color3.fromRGB(70, 150, 255),
+	cardBg = Color3.fromRGB(12, 16, 27), line = Color3.fromRGB(24, 40, 80),
+}
+local function tw(o, t, props)
+	TweenService:Create(o, TweenInfo.new(t, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), props):Play()
+end
+-- every element: rounded card with a thin outline that lights up smoothly on hover
+function STYLE.card(frame)
+	if not frame or not frame:IsA("TextButton") or frame:FindFirstChild("CardStroke") then return end
+	frame.BackgroundColor3 = STYLE.cardBg
+	local st = Instance.new("UIStroke")
+	st.Name, st.Color, st.Thickness, st.Transparency = "CardStroke", STYLE.line, 1, 0.2
+	st.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	st.Parent = frame
+	frame.MouseEnter:Connect(function() tw(st, 0.18, { Color = STYLE.accent, Transparency = 0 }) end)
+	frame.MouseLeave:Connect(function() tw(st, 0.25, { Color = STYLE.line, Transparency = 0.2 }) end)
+end
+-- section header: accent bar on the left + fading underline
+function STYLE.section(frame)
+	if not frame then return end
+	frame.Size = UDim2.new(1, 0, 0, 28)
+	local lbl = frame:FindFirstChildWhichIsA("TextLabel")
+	if lbl then lbl.Position, lbl.TextSize = UDim2.new(0, 14, 0, 0), 13 end
+	local bar = Instance.new("Frame")
+	bar.Name, bar.BorderSizePixel, bar.BackgroundColor3 = "AccentBar", 0, STYLE.accent2
+	bar.AnchorPoint, bar.Position, bar.Size = Vector2.new(0, 0.5), UDim2.new(0, 3, 0.5, 0), UDim2.fromOffset(3, 14)
+	Instance.new("UICorner", bar).CornerRadius = UDim.new(1, 0)
+	bar.Parent = frame
+	local ln = Instance.new("Frame")
+	ln.Name, ln.BorderSizePixel, ln.BackgroundColor3 = "Underline", 0, STYLE.accent
+	ln.AnchorPoint, ln.Position, ln.Size = Vector2.new(0, 1), UDim2.new(0, 0, 1, -1), UDim2.new(1, 0, 0, 1)
+	local g = Instance.new("UIGradient", ln)
+	g.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.15), NumberSequenceKeypoint.new(1, 1) })
+	ln.Parent = frame
+end
+
+---------------------------------------------------------------- elements
+local function newSection(tab, index, title)
+	local container, count = tab.Cont, 0
+	-- each section has its own LayoutOrder range so elements added later stay in place
+	local function place(create, order)
+		if not order then
+			count = count + 1
+			order = index * 1000 + count
+		end
+		local handle = create()
+		local kids = container:GetChildren()
+		local frame = kids[#kids]
+		frame.LayoutOrder = order
+		STYLE.card(frame)
+		return handle, frame, order
+	end
+
+	if title and title ~= "" then
+		local secH, secF = place(function() return tab:AddSection({ T(title) }) end)
+		STYLE.section(secF)
+		I18N.listeners[#I18N.listeners + 1] = function() secH:Set(T(title)) end
+	end
+
+	local S = {}
+	local function register(name, api)
+		if name then Win.ConfigElements[name] = api end
+		return api
+	end
+
+	function S:Button(c)
+		local rec = I18N.track(c.Title, c.Desc)
+		local _, bf = place(function() return tab:AddButton({ Name = T(c.Title), Desc = T(c.Desc), Callback = function() if c.Callback then c.Callback() end end }) end)
+		rec.frame = bf
+	end
+
+	function S:Paragraph(c)
+		local ot, oc = c.Title or "", c.Content or ""
+		local p, frame = place(function() return tab:AddParagraph({ T(ot), T(oc) }) end)
+		I18N.listeners[#I18N.listeners + 1] = function() p:SetTitle(T(ot)); p:SetDesc(T(oc)) end
+		return {
+			Frame = frame,
+			SetTitle = function(a, b) ot = tostring(b == nil and a or b); p:SetTitle(T(ot)) end,
+			SetContent = function(a, b) oc = tostring(b == nil and a or b); p:SetDesc(T(oc)) end,
+		}
+	end
+
+	function S:Toggle(c)
+		local state, disabled, t = c.Value == true, false, nil
+		local rec, tf = I18N.track(c.Title, c.Desc)
+		t, tf = place(function()
+			return tab:AddToggle({ Name = T(c.Title), Desc = T(c.Desc), Default = state, Callback = function(v)
+				if disabled and v then
+					task.defer(function() t:Set(false, true) end)
+					return
+				end
+				if SaveManager.Loading and v == state then return end
+				state = v
+				if c.Callback then c.Callback(v) end
+			end })
+		end)
+		rec.frame = tf
+		return register(not c.NoConfig and c.Title or nil, {
+			Set = function(v)
+				v = v == true
+				if (disabled and v) or v == state then return end
+				state = v
+				t:Set(v, true)
+				if SaveManager.Loading and c.Callback then c.Callback(v) end
+			end,
+			Get = function() return state end,
+			SetDisabled = function(v)
+				disabled = v and true or false
+				if disabled and state then state = false; t:Set(false, true) end
+			end,
+		})
+	end
+
+	-- Redz has no stable API to reset a value, so the element is recreated in place
+	local function rebuildable(create, rec)
+		local handle, frame, order = place(create)
+		if rec then rec.frame = frame end
+		return function()
+			local old = frame
+			handle, frame = place(create, order)
+			if rec then rec.frame = frame end
+			old:Destroy()
+		end
+	end
+
+	function S:Slider(c)
+		local value = c.Value or c.Min or 0
+		local rec = I18N.track(c.Title, c.Desc)
+		local rebuild = rebuildable(function()
+			return tab:AddSlider({ Name = T(c.Title), Desc = T(c.Desc), Min = c.Min or 0, Max = c.Max or 100, Increase = 1, Default = value, Callback = function(v)
+				value = v
+				if c.Callback then c.Callback(v) end
+			end })
+		end, rec)
+		return register(not c.NoConfig and c.Title or nil, {
+			Set = function(v) value = tonumber(v) or value; rebuild(); if SaveManager.Loading and c.Callback then c.Callback(value) end end,
+			Get = function() return value end,
+		})
+	end
+
+	local function dropdown(c)
+		local multi, options = c.Multi == true, c.Options or {}
+		local value = c.Value
+		if multi then
+			value = type(value) == "table" and value or {}
+		elseif value == nil then
+			value = options[1]
+		end
+		local function normalize()
+			if multi then
+				local kept = {}
+				for _, v in ipairs(options) do
+					if table.find(value, v) then kept[#kept + 1] = v end
+				end
+				value = kept
+			elseif not table.find(options, value) then
+				value = options[1]
+			end
+		end
+		normalize()
+		local generation, popup = 0, nil
+		local rec = I18N.track(c.Title, c.Desc)
+		local rebuild = rebuildable(function()
+			generation = generation + 1
+			local mine = generation
+			local default = value
+			if multi then
+				default = {}
+				for _, v in ipairs(value) do default[v] = true end
+			end
+			if popup then popup:Destroy(); popup = nil end -- old option list
+			local gui = findRedzGui()
+			local holder = gui and gui:FindFirstChild("Dropdown")
+			local added
+			local conn = holder and holder.ChildAdded:Connect(function(x) added = x end)
+			task.defer(function() if conn then conn:Disconnect() end; if mine == generation then popup = added end end)
+			return tab:AddDropdown({ Name = T(c.Title), Desc = T(c.Desc), Options = options, Default = default, MultiSelect = multi, MaxSelect = c.Max, OnMax = c.OnMax, Callback = function(sel)
+				if mine ~= generation then return end
+				if multi then
+					local list = {}
+					for _, v in ipairs(options) do
+						if sel[v] then list[#list + 1] = v end
+					end
+					value = list
+				else
+					value = sel
+				end
+				if c.Callback then c.Callback(value) end
+			end })
+		end, rec)
+		local api = {
+			Get = function() return value end,
+			Set = function(v) value = v; normalize(); rebuild(); if SaveManager.Loading and c.Callback then c.Callback(value) end end,
+			Refresh = function(_, new) options = new or options; normalize(); rebuild() end,
+		}
+		return api
+	end
+
+	function S:Dropdown(c)
+		if c.NoConfig then return dropdown(c) end
+		return register(c.Title, dropdown(c))
+	end
+
+	-- Redz has no color picker: a button with a color swatch that opens a real palette popup
+	function S:ColorPicker(c)
+		local col = typeof(c.Value) == "Color3" and c.Value or Color3.new(1, 1, 1)
+		local function hexOf(x) return string.format("%02X%02X%02X", math.floor(x.R * 255 + 0.5), math.floor(x.G * 255 + 0.5), math.floor(x.B * 255 + 0.5)) end
+		local swatch, btn
+		local function refresh()
+			if swatch then swatch.BackgroundColor3 = col end
+			if btn then btn:Set(T(c.Title), "#" .. hexOf(col) .. T(" - click to open the palette")) end
+		end
+		local frame
+		btn, frame = place(function()
+			return tab:AddButton({ Name = T(c.Title), Desc = "", Callback = function()
+				openColorPopup(c.Title, col, function(nc)
+					col = nc
+					refresh()
+					if c.Callback then c.Callback(nc) end
+				end)
+			end })
+		end)
+		swatch = Instance.new("Frame")
+		swatch.Name, swatch.BorderSizePixel = "Swatch", 0
+		swatch.AnchorPoint, swatch.Position, swatch.Size = Vector2.new(1, 0.5), UDim2.new(1, -34, 0.5, 0), UDim2.fromOffset(28, 16)
+		Instance.new("UICorner", swatch).CornerRadius = UDim.new(0, 4)
+		local st = Instance.new("UIStroke", swatch)
+		st.Color, st.Thickness = Color3.fromRGB(70, 80, 105), 1
+		swatch.Parent = frame
+		refresh()
+		I18N.listeners[#I18N.listeners + 1] = refresh
+		return register(c.Title, {
+			Get = function() return hexOf(col) end,
+			Set = function(h)
+				local r, g, b = tostring(h):match("^#?(%x%x)(%x%x)(%x%x)$")
+				if not r then return end
+				col = Color3.fromRGB(tonumber(r, 16), tonumber(g, 16), tonumber(b, 16))
+				refresh()
+				if c.Callback then c.Callback(col) end
+			end,
+		})
+	end
+
+	function S:Textbox(c)
+		local text = c.Value or ""
+		local rec = I18N.track(c.Title, nil, c.Placeholder)
+		local _, tbf = place(function()
+			return tab:AddTextBox({ Name = T(c.Title), Default = text, PlaceholderText = T(c.Placeholder), Callback = function(v)
+				text = v
+				if c.Callback then c.Callback(v) end
+			end })
+		end)
+		rec.frame = tbf
+		return { Get = function() return text end }
+	end
+
+	return S
+end
+
+-- pages that can be split into 2 columns: section 1 = left, section 2 = right
+local SPLIT_PAGES = { Farm = true, Boss = true, ["Raid Gate"] = true }
+local LAYOUT_FILE = "MarvenRiz_Layout.txt"
+local splitPages, layoutMode = {}, "2 Columns"
+pcall(function()
+	if isfile(LAYOUT_FILE) and readfile(LAYOUT_FILE) == "1 Column" then layoutMode = "1 Column" end
+end)
+
+-- narrow columns need a smaller dropdown box, otherwise the title gets hidden
+local function compact(frame, on)
+	local holder, box
+	for _, c in ipairs(frame:GetChildren()) do
+		if c:IsA("Frame") then
+			if c:FindFirstChildOfClass("ImageLabel") then box = c else holder = c end
+		end
+	end
+	if not (holder and box) then return end
+	holder.Size = UDim2.new(1, on and -105 or -180, holder.Size.Y.Scale, holder.Size.Y.Offset)
+	box.Size = UDim2.fromOffset(on and 85 or 150, 18)
+end
+
+local function splitPage(cont)
+	local row, cols
+	local function move(f)
+		if not row or f == row or f.Parent ~= cont or not f:IsA("GuiObject") then return end
+		if f.LayoutOrder >= 3000 then return end -- sections 3+ (Auto Farm Items) stay full width, below the columns
+		compact(f, true)
+		f.Parent = cols[f.LayoutOrder >= 2000 and 2 or 1]
+	end
+	local function apply()
+		if layoutMode == "2 Columns" and not row then
+			row = Instance.new("Frame")
+			row.Name, row.BackgroundTransparency = "Columns", 1
+			row.Size, row.AutomaticSize = UDim2.new(1, 0, 0, 0), Enum.AutomaticSize.Y
+			cols = {}
+			for i = 1, 2 do
+				local col = Instance.new("Frame")
+				col.Name, col.BackgroundTransparency = "Column" .. i, 1
+				col.Position = UDim2.new((i - 1) * 0.5, (i - 1) * 3, 0, 0)
+				col.Size, col.AutomaticSize = UDim2.new(0.5, -3, 0, 0), Enum.AutomaticSize.Y
+				local l = Instance.new("UIListLayout", col)
+				l.Padding, l.SortOrder = UDim.new(0, 5), Enum.SortOrder.LayoutOrder
+				col.Parent = row
+				cols[i] = col
+			end
+			row.Parent = cont
+			for _, f in ipairs(cont:GetChildren()) do move(f) end
+		elseif layoutMode == "1 Column" and row then
+			local old = row
+			row = nil
+			for _, col in ipairs(cols) do
+				for _, f in ipairs(col:GetChildren()) do
+					if f:IsA("GuiObject") then compact(f, false); f.Parent = cont end
+				end
+			end
+			old:Destroy()
+		end
+	end
+	cont.ChildAdded:Connect(function(f) task.defer(move, f) end) -- new / rebuilt elements
+	splitPages[#splitPages + 1] = apply
+	apply()
+end
+
+local function setLayout(mode)
+	layoutMode = mode
+	if writefile then pcall(writefile, LAYOUT_FILE, mode) end
+	for _, apply in ipairs(splitPages) do apply() end
+end
+
+local function newPage(name)
+	local gui0, before = findRedzGui(), {}
+	if gui0 then for _, d in ipairs(gui0:GetDescendants()) do if d:IsA("TextLabel") then before[d] = true end end end
+	local tab = Win.Redz:MakeTab({ T(name) })
+	if gui0 then
+		for _, d in ipairs(gui0:GetDescendants()) do
+			if d:IsA("TextLabel") and not before[d] and d.Text == T(name) and d.Parent and d.Parent:IsA("GuiButton") then
+				I18N.tabs[#I18N.tabs + 1] = { label = d, name = name }
+				break
+			end
+		end
+	end
+	local layout = tab.Cont:FindFirstChildOfClass("UIListLayout")
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	local n = 0
+	if SPLIT_PAGES[name] then splitPage(tab.Cont) end
+	return {
+		CreateSection = function(_, title)
+			n = n + 1
+			print("[LOAD] " .. os.clock() .. " section " .. tostring(title)); return newSection(tab, n, title)
+		end,
+	}
+end
+
+---------------------------------------------------------------- window
+function Library:CreateWindow(o)
+	o = o or {}
+
+	print("[LOAD] " .. os.clock() .. " creating window"); local ACCENT = Color3.fromRGB(20, 85, 230) -- deep blue accent (change here if you like)
+	local TOPH, MINIW = 38, 200 -- title bar height, width when minimized
+	do
+		local T = redz.Themes.Darker
+		T["Color Hub 1"] = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(4, 4, 6)),
+			ColorSequenceKeypoint.new(0.5, Color3.fromRGB(10, 13, 22)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(4, 4, 6)),
+		})
+		T["Color Hub 2"] = Color3.fromRGB(9, 11, 17)
+		T["Color Stroke"] = Color3.fromRGB(20, 34, 70)
+		T["Color Theme"] = ACCENT
+		T["Color Text"] = Color3.fromRGB(238, 242, 250)
+		T["Color Dark Text"] = Color3.fromRGB(140, 155, 185)
+	end
+	redz:SetTheme("Darker")
+	local window = redz:MakeWindow({
+		Title = o.Title or "MarvenRiz Hub",
+		SubTitle = (o.Subtitle and o.Subtitle ~= "") and o.Subtitle or "by MarvenRiz",
+		SaveFolder = false,
+	})
+
+	local gui = findRedzGui()
+	Win = { Redz = window, ConfigElements = {}, MainFrame = gui and gui:FindFirstChild("Hub") }
+	Win.Accent = ACCENT
+
+	-- title bar: round icon, status dot, play time + FPS
+	local topBar = Win.MainFrame and Win.MainFrame:FindFirstChild("Top Bar", true)
+	if topBar then
+		local main = Win.MainFrame
+		local RunService = game:GetService("RunService")
+
+		local title
+		for _, c in ipairs(topBar:GetChildren()) do
+			if c:IsA("TextLabel") then title = c end
+		end
+		if title then
+			title.Position = UDim2.new(0, 36, 0.5, 0)
+			local sub = title:FindFirstChild("SubTitle")
+			if sub then sub.Visible = false end -- hide the "by ..." line
+		end
+
+		-- round icon next to the left border
+		local icon = Instance.new("ImageLabel")
+		icon.Name, icon.BackgroundTransparency = "HubIcon", 1
+		icon.Image = "rbxassetid://91752692737186"
+		icon.AnchorPoint, icon.Position = Vector2.new(0, 0.5), UDim2.new(0, 5, 0.5, 0)
+		icon.Size = UDim2.fromOffset(26, 26)
+		Instance.new("UICorner", icon).CornerRadius = UDim.new(1, 0)
+		local iconStroke = Instance.new("UIStroke", icon)
+		iconStroke.Color, iconStroke.Thickness = ACCENT, 1.5
+		icon.Parent = topBar
+
+		-- blue border around the menu
+		local frameStroke = Instance.new("UIStroke", main)
+		frameStroke.Color, frameStroke.Thickness, frameStroke.Transparency = ACCENT, 1.5, 0.3
+		frameStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+		local sg = Instance.new("UIGradient", frameStroke)
+		sg.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, ACCENT),
+			ColorSequenceKeypoint.new(0.5, Color3.fromRGB(8, 18, 45)),
+			ColorSequenceKeypoint.new(1, ACCENT),
+		})
+		sg.Rotation = 45
+
+		-- gradient line under the title bar
+		local line = Instance.new("Frame")
+		line.Name, line.BorderSizePixel = "AccentLine", 0
+		line.AnchorPoint, line.Position = Vector2.new(0, 1), UDim2.new(0, 0, 1, 0)
+		line.Size, line.BackgroundColor3 = UDim2.new(1, 0, 0, 1), Color3.new(1, 1, 1)
+		local lg = Instance.new("UIGradient", line)
+		lg.Color = ColorSequence.new(ACCENT)
+		lg.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.1), NumberSequenceKeypoint.new(0.6, 0.6), NumberSequenceKeypoint.new(1, 1),
+		})
+		line.Parent = topBar
+
+		-- play time + FPS, centered on the bar
+		local info = Instance.new("Frame")
+		info.Name, info.BackgroundTransparency = "Info", 1
+		info.AnchorPoint, info.Position = Vector2.new(0.5, 0.5), UDim2.new(0.5, 0, 0.5, 0)
+		info.AutomaticSize, info.Size = Enum.AutomaticSize.X, UDim2.fromOffset(0, 20)
+		local il = Instance.new("UIListLayout", info)
+		il.FillDirection, il.Padding = Enum.FillDirection.Horizontal, UDim.new(0, 6)
+		il.VerticalAlignment, il.HorizontalAlignment = Enum.VerticalAlignment.Center, Enum.HorizontalAlignment.Center
+		il.SortOrder = Enum.SortOrder.LayoutOrder
+		info.Parent = topBar
+
+		-- status dot: green -> yellow -> red as play time grows
+		local dot = Instance.new("Frame")
+		dot.Name, dot.BorderSizePixel, dot.LayoutOrder = "StatusDot", 0, 1
+		dot.Size = UDim2.fromOffset(10, 10)
+		Instance.new("UICorner", dot).CornerRadius = UDim.new(1, 0)
+		dot.Parent = info
+		local YELLOW_AT, RED_AT = 30 * 60, 60 * 60 -- seconds: yellow after 30 min, red after 60 min
+
+		local clock = Instance.new("TextLabel")
+		clock.Name, clock.BackgroundTransparency, clock.LayoutOrder = "Clock", 1, 2
+		clock.AutomaticSize, clock.Size = Enum.AutomaticSize.X, UDim2.fromOffset(0, 16)
+		clock.Font, clock.TextSize = Enum.Font.GothamMedium, 10
+		clock.TextColor3 = Color3.fromRGB(190, 205, 235)
+		clock.Text = "00:00:00 | 0 FPS"
+		clock.Parent = info
+
+		-- menu size (chosen from Setting > Menu)
+		local SIZES = { Small = { 470, 300 }, Medium = { 510, 340 }, Large = { 550, 380 } }
+		local SIZE_ORDER = { "Small", "Medium", "Large" }
+		local SIZE_FILE = "MarvenRiz_MenuSize.txt"
+		local sizeHandle = main:FindFirstChild("Control Hub Size")
+		local curSize = "Large"
+		local function applySize(name, save)
+			local sz = SIZES[name]
+			if not sz or not sizeHandle or main.Size.Y.Offset <= TOPH then return end -- ignored while minimized
+			curSize = name
+			sizeHandle.Position = UDim2.fromOffset(sz[1], sz[2])
+			main.Size = UDim2.fromOffset(sz[1], sz[2])
+			main.Position = UDim2.new(0.5, -sz[1] / 2, 0.5, -sz[2] / 2)
+			if save and writefile then pcall(writefile, SIZE_FILE, name) end
+		end
+		Win.MenuSizes = SIZE_ORDER
+		Win.SetMenuSize = function(name) applySize(name, true) end
+		Win.GetMenuSize = function() return curSize end
+		local startName = "Large"
+		pcall(function()
+			if isfile and isfile(SIZE_FILE) then
+				local raw = readfile(SIZE_FILE)
+				startName = SIZES[raw] and raw or SIZE_ORDER[tonumber(raw) or 3] or "Large"
+			end
+		end)
+		applySize(startName, false)
+
+		-- smooth open / hide: scale "pop" around the menu center
+		local TweenService = game:GetService("TweenService")
+		local uiScale = Instance.new("UIScale")
+		uiScale.Scale = 1
+		uiScale.Parent = main
+		local MINI_SCALE = 0.85 -- minimized bar is drawn smaller
+		local restScale, appliedX, appliedY = 1, 0, 0
+		local hovering, pressing, dragging, miniPos = false, false, false, nil
+		local animToken, animating, home = 0, false, nil
+		local function animate(fromS, toS, dur, style, dir, done)
+			animToken = animToken + 1
+			local tok = animToken
+			if not animating then
+				home = UDim2.new(main.Position.X.Scale, main.Position.X.Offset - appliedX, main.Position.Y.Scale, main.Position.Y.Offset - appliedY)
+				appliedX, appliedY = 0, 0
+			end
+			animating = true
+			local w, h = main.Size.X.Offset, main.Size.Y.Offset
+			local function apply(sc)
+				local base = home
+				uiScale.Scale = sc
+				main.Position = UDim2.new(base.X.Scale, base.X.Offset + w * (1 - sc) / 2, base.Y.Scale, base.Y.Offset + h * (1 - sc) / 2)
+			end
+			local nv = Instance.new("NumberValue")
+			nv.Value = fromS
+			apply(fromS)
+			nv:GetPropertyChangedSignal("Value"):Connect(function()
+				if tok == animToken then apply(nv.Value) end
+			end)
+			local tw = TweenService:Create(nv, TweenInfo.new(dur, style, dir), { Value = toS })
+			tw.Completed:Connect(function()
+				nv:Destroy()
+				if tok == animToken then
+					animating = false
+					local base = home
+					uiScale.Scale = restScale
+					appliedX, appliedY = w * (1 - restScale) / 2, h * (1 - restScale) / 2
+					main.Position = UDim2.new(base.X.Scale, base.X.Offset + appliedX, base.Y.Scale, base.Y.Offset + appliedY)
+					if done then done() end
+				end
+			end)
+			tw:Play()
+		end
+		Win.ToggleMenu = function()
+			if main.Visible then
+				animate(restScale, restScale * 0.9, 0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.In, function() main.Visible = false end)
+			else
+				main.Visible = true
+				animate(restScale * 0.9, restScale, 0.24, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+			end
+		end
+		window.Minimize = function() Win.ToggleMenu() end -- the hotkey calls window:Minimize()
+
+		-- minimized: hide the title; small pop when minimizing / restoring
+		local lastMini = main.Size.Y.Offset <= TOPH
+		main:GetPropertyChangedSignal("Size"):Connect(function()
+			local mini = main.Size.Y.Offset <= TOPH
+			if title then title.Visible = not mini end
+			if mini ~= lastMini then
+				lastMini = mini
+				hovering, pressing, dragging = false, false, false
+				restScale = mini and MINI_SCALE or 1
+				task.defer(function()
+					animating = false -- Position was just set by the library: re-capture it
+					appliedX, appliedY = 0, 0
+					if mini then
+						if miniPos then main.Position = miniPos end
+						animate(1, restScale, 0.24, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+					else
+						animate(0.9, 1, 0.22, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+					end
+				end)
+			end
+		end)
+
+		-- minimized bar: grows a little on hover, squeezes on press; the + / x buttons react too
+		local function settleMini()
+			if main.Size.Y.Offset > TOPH then return end
+			local target = (pressing and not dragging) and 0.8 or ((hovering or dragging) and 0.92 or MINI_SCALE)
+			restScale = target
+			animate(uiScale.Scale, target, pressing and 0.08 or 0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+			tw(frameStroke, 0.16, { Transparency = (hovering or pressing) and 0 or 0.3, Thickness = hovering and 2.2 or 1.5 })
+		end
+		local function isPress(i) return i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch end
+		-- drag the minimized bar: follows the cursor 1:1 (no tween), clamped to the screen
+		local UIS = game:GetService("UserInputService")
+		local lastPos
+		local function overButtons(pos)
+			for _, bname in ipairs({ "Close", "Minimize" }) do
+				local b = main:FindFirstChild(bname, true)
+				if b then
+					local ap, as = b.AbsolutePosition, b.AbsoluteSize
+					if pos.X >= ap.X - 6 and pos.X <= ap.X + as.X + 6 and pos.Y >= ap.Y - 6 and pos.Y <= ap.Y + as.Y + 6 then return true end
+				end
+			end
+			return false
+		end
+		local function endDrag()
+			if dragging then
+				local P = main.Position
+				miniPos = animating and home or UDim2.new(P.X.Scale, P.X.Offset - appliedX, P.Y.Scale, P.Y.Offset - appliedY)
+			end
+			dragging, pressing, lastPos = false, false, nil
+			settleMini()
+		end
+		UIS.InputChanged:Connect(function(i)
+			if not lastPos or main.Size.Y.Offset > TOPH then return end
+			if i.UserInputType ~= Enum.UserInputType.MouseMovement and i.UserInputType ~= Enum.UserInputType.Touch then return end
+			local cur = Vector2.new(i.Position.X, i.Position.Y)
+			local dx, dy = cur.X - lastPos.X, cur.Y - lastPos.Y
+			if not dragging then
+				if math.abs(dx) + math.abs(dy) < 2 then return end
+				dragging = true
+				settleMini()
+			end
+			local cam = workspace.CurrentCamera
+			if cam then
+				local vp, ap, as = cam.ViewportSize, main.AbsolutePosition, main.AbsoluteSize
+				dx = math.clamp(ap.X + dx, 4, math.max(4, vp.X - as.X - 4)) - ap.X
+				dy = math.clamp(ap.Y + dy, 0, math.max(0, vp.Y - as.Y - 4)) - ap.Y
+			end
+			lastPos = cur
+			local P = main.Position
+			main.Position = UDim2.new(P.X.Scale, P.X.Offset + dx, P.Y.Scale, P.Y.Offset + dy)
+			if animating and home then home = UDim2.new(home.X.Scale, home.X.Offset + dx, home.Y.Scale, home.Y.Offset + dy) end
+		end)
+		UIS.InputEnded:Connect(function(i)
+			if lastPos and (i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch) then endDrag() end
+		end)
+		main.MouseEnter:Connect(function() hovering = true; settleMini() end)
+		main.MouseLeave:Connect(function() hovering = false; if not pressing then settleMini() end end)
+		topBar.InputBegan:Connect(function(i)
+			if isPress(i) and main.Size.Y.Offset <= TOPH and not overButtons(Vector2.new(i.Position.X, i.Position.Y)) then
+				pressing, lastPos = true, Vector2.new(i.Position.X, i.Position.Y)
+				settleMini()
+			end
+		end)
+		-- release is handled globally above (the cursor may leave the bar while dragging)
+		for _, bname in ipairs({ "Close", "Minimize" }) do
+			local b = main:FindFirstChild(bname, true)
+			if b and b:IsA("ImageButton") then
+				local sc = Instance.new("UIScale", b)
+				local over = false
+				b.MouseEnter:Connect(function() over = true; tw(sc, 0.14, { Scale = 1.2 }); tw(b, 0.14, { ImageColor3 = STYLE.accent2 }) end)
+				b.MouseLeave:Connect(function() over = false; tw(sc, 0.18, { Scale = 1 }); tw(b, 0.18, { ImageColor3 = Color3.new(1, 1, 1) }) end)
+				b.MouseButton1Down:Connect(function() tw(sc, 0.08, { Scale = 0.82 }) end)
+				b.MouseButton1Up:Connect(function() tw(sc, 0.12, { Scale = over and 1.2 or 1 }) end)
+			end
+		end
+
+		-- FPS + play time
+		local frames = 0
+		local fpsConn = RunService.Heartbeat:Connect(function() frames = frames + 1 end)
+		local start = os.clock()
+		task.spawn(function()
+			while clock.Parent and gui.Parent do
+				local t = math.floor(os.clock() - start)
+				if main.Size.Y.Offset <= TOPH then
+					clock.Text = string.format("%02d:%02d:%02d", math.floor(t / 3600), math.floor(t / 60) % 60, t % 60)
+				else
+					clock.Text = string.format("%02d:%02d:%02d | %d FPS", math.floor(t / 3600), math.floor(t / 60) % 60, t % 60, frames)
+				end
+				frames = 0
+				dot.BackgroundColor3 = (t >= RED_AT and Color3.fromRGB(235, 60, 60))
+					or (t >= YELLOW_AT and Color3.fromRGB(245, 200, 40))
+					or Color3.fromRGB(60, 220, 110)
+				task.wait(1)
+			end
+			fpsConn:Disconnect()
+		end)
+	end
+
+	---------------------------------------------------------------- search
+	local function searchBox(parent, hint)
+		local b = Instance.new("TextBox")
+		b.Name, b.PlaceholderText, b.Text, b.ClearTextOnFocus = "SearchBox", hint, "", false
+		b.Font, b.TextSize = Enum.Font.GothamMedium, 10
+		b.TextColor3, b.PlaceholderColor3 = Color3.fromRGB(238, 242, 250), Color3.fromRGB(140, 155, 185)
+		b.BackgroundColor3, b.BorderSizePixel = Color3.fromRGB(16, 22, 38), 0
+		Instance.new("UICorner", b).CornerRadius = UDim.new(0, 5)
+		b.Parent = parent
+		return b
+	end
+	local function matches(text, q) return text:lower():find(q:lower(), 1, true) ~= nil end
+	local function firstText(o)
+		local l = o:FindFirstChildWhichIsA("TextLabel", true)
+		return l and l.Text or ""
+	end
+
+	local comps = Win.MainFrame and Win.MainFrame:FindFirstChild("Components")
+	local tabScroll = comps and comps:FindFirstChild("Tab Scroll")
+	local containers = comps and comps:FindFirstChild("Containers")
+	if tabScroll and containers then
+		local box = searchBox(comps, "🔍 Search...")
+		box.Position = UDim2.fromOffset(10, TOPH + 6)
+
+		local results = Instance.new("ScrollingFrame")
+		results.Name, results.BackgroundTransparency, results.BorderSizePixel = "SearchResults", 1, 0
+		results.AnchorPoint, results.Position = containers.AnchorPoint, containers.Position
+		results.AutomaticCanvasSize, results.CanvasSize = Enum.AutomaticSize.Y, UDim2.new()
+		results.ScrollBarThickness, results.Visible = 2, false
+		local layout = Instance.new("UIListLayout", results)
+		layout.Padding, layout.SortOrder = UDim.new(0, 4), Enum.SortOrder.LayoutOrder
+		local pad = Instance.new("UIPadding", results)
+		pad.PaddingTop, pad.PaddingLeft, pad.PaddingRight = UDim.new(0, 8), UDim.new(0, 10), UDim.new(0, 10)
+		results.Parent = comps
+
+		local function fit()
+			local want = UDim2.new(0, tabScroll.Size.X.Offset, 1, -(TOPH + 30))
+			if tabScroll.Size ~= want then tabScroll.Size = want end
+			box.Size = UDim2.fromOffset(tabScroll.Size.X.Offset - 20, 24)
+			results.Size = containers.Size
+			local mini = Win.MainFrame.Size.Y.Offset <= TOPH
+			tabScroll.Visible = not mini -- hide the tab list while minimized
+			box.Visible = not mini
+			results.Visible = not mini and box.Text ~= ""
+			containers.Visible = not results.Visible
+		end
+
+		local function open(tab, frame)
+			box.Text = ""
+			tab.func:Enable()
+			if not frame then return end
+			task.delay(0.35, function()
+				local c = tab.Cont
+				if frame.Parent then
+					c.CanvasPosition = Vector2.new(0, math.max(0, c.CanvasPosition.Y + frame.AbsolutePosition.Y - c.AbsolutePosition.Y - 10))
+				end
+			end)
+		end
+
+		local count = 0
+		local function addResult(text, tab, frame)
+			count = count + 1
+			local r = Instance.new("TextButton")
+			r.Size, r.LayoutOrder = UDim2.new(1, 0, 0, 26), count
+			r.BackgroundColor3, r.BorderSizePixel = Color3.fromRGB(16, 22, 38), 0
+			r.Font, r.TextSize = Enum.Font.GothamMedium, 10
+			r.TextColor3, r.TextXAlignment = Color3.fromRGB(238, 242, 250), Enum.TextXAlignment.Left
+			r.TextTruncate, r.Text = Enum.TextTruncate.AtEnd, "  " .. text
+			Instance.new("UICorner", r).CornerRadius = UDim.new(0, 5)
+			r.Activated:Connect(function() open(tab, frame) end)
+			r.Parent = results
+		end
+
+		box:GetPropertyChangedSignal("Text"):Connect(function()
+			for _, c in ipairs(results:GetChildren()) do
+				if c:IsA("TextButton") then c:Destroy() end
+			end
+			count = 0
+			results.CanvasPosition = Vector2.new()
+			local q = box.Text
+			if q ~= "" then
+				for _, tab in ipairs(redz.Tabs) do
+					local tabName = tab.TabInfo.Name
+					if matches(tabName, q) then addResult(tabName, tab) end
+					local kids = {}
+					for _, f in ipairs(tab.Cont:GetDescendants()) do
+						if f.Name == "Option" and f:IsA("GuiObject") and f.Visible then kids[#kids + 1] = f end
+					end
+					table.sort(kids, function(a, b) return a.LayoutOrder < b.LayoutOrder end)
+					for _, f in ipairs(kids) do
+						local text = firstText(f)
+						if matches(text, q) then addResult(text .. "  •  " .. tabName, tab, f) end
+					end
+				end
+			end
+			fit()
+		end)
+		tabScroll:GetPropertyChangedSignal("Size"):Connect(fit)
+		containers:GetPropertyChangedSignal("Size"):Connect(fit)
+		Win.MainFrame:GetPropertyChangedSignal("Size"):Connect(fit)
+		fit()
+	end
+
+	-- search box inside every dropdown list
+	local holder = gui and gui:FindFirstChild("Dropdown")
+	if holder then
+		local function attach(drop)
+			if drop.Name ~= "DropdownFrame" then return end
+			task.defer(function()
+				local list = drop:FindFirstChildOfClass("ScrollingFrame")
+				if not list then return end
+				local box = searchBox(drop, "🔍 Search...")
+				box.Position, box.Size = UDim2.fromOffset(6, 4), UDim2.new(1, -12, 0, 22)
+				list.Position, list.Size = UDim2.fromOffset(0, 28), UDim2.new(1, 0, 1, -28)
+				local function filter()
+					list.CanvasPosition = Vector2.new()
+					for _, o in ipairs(list:GetChildren()) do
+						if o:IsA("GuiObject") then o.Visible = matches(firstText(o), box.Text) end
+					end
+				end
+				box:GetPropertyChangedSignal("Text"):Connect(filter)
+				list.ChildAdded:Connect(function() task.defer(filter) end)
+				drop.Parent:GetPropertyChangedSignal("Visible"):Connect(function()
+					if not drop.Parent.Visible then box.Text = "" end
+				end)
+			end)
+		end
+		holder.DescendantAdded:Connect(attach)
+		for _, d in ipairs(holder:GetDescendants()) do attach(d) end
+	end
+
+	local key = o.Key or Enum.KeyCode.RightControl
+	local conn = game:GetService("UserInputService").InputBegan:Connect(function(i, processed)
+		if not processed and i.KeyCode == key then window:Minimize() end
+	end)
+	if gui then
+		gui.Destroying:Connect(function()
+			conn:Disconnect()
+			if noteGui then noteGui:Destroy() end
+		end)
+	end
+
+	function Win:CreateTab(tabName)
+		return {
+			Name = tabName,
+			CreatePage = function(_, pageName) return newPage(pageName) end,
+		}
+	end
+
+	Win.Layouts = { "2 Columns", "1 Column" }
+	Win.SetLayout = setLayout
+	Win.GetLayout = function() return layoutMode end
+	-- sidebar: ordered groups with small headers. groups = { {"Title", {"Page", ...}}, ... }
+	function Win.ApplyTabLayout(groups)
+		local comps = Win.MainFrame and Win.MainFrame:FindFirstChild("Components")
+		local scroll = comps and comps:FindFirstChild("Tab Scroll")
+		if not scroll then return end
+		local layout = scroll:FindFirstChildOfClass("UIListLayout")
+		if layout then layout.SortOrder, layout.Padding = Enum.SortOrder.LayoutOrder, UDim.new(0, 4) end
+		local byName = {}
+		for _, t in ipairs(I18N.tabs) do
+			if t.label and t.label.Parent then byName[t.name] = t.label.Parent; t.label.Parent.LayoutOrder = 9999 end
+		end
+		for gi, g in ipairs(groups) do
+			local any = false
+			for pi, name in ipairs(g[2]) do
+				local b = byName[name]
+				if b then b.LayoutOrder = gi * 100 + pi; any = true end
+			end
+			if any then
+				local h = Instance.new("TextLabel")
+				h.Name, h.BackgroundTransparency, h.LayoutOrder = "GroupHeader", 1, gi * 100
+				h.Size = UDim2.new(1, 0, 0, 20)
+				h.Font, h.TextSize, h.TextXAlignment = Enum.Font.GothamBold, 9, Enum.TextXAlignment.Left
+				h.TextColor3, h.TextTransparency = STYLE.accent2, 0.2
+				h.Text = "  " .. T(g[1])
+				h.Parent = scroll
+				I18N.listeners[#I18N.listeners + 1] = function() h.Text = "  " .. T(g[1]) end
+			end
+		end
+	end
+	SaveManager.Window = Win
+	return Win
+end
+
+---------------------------------------------------------------- config
+local canFile = writefile and readfile and isfile and makefolder and isfolder
+
+function SaveManager:SetFolder(folder)
+	if folder and folder ~= "" then self.Folder = folder end
+end
+
+local function ensureFolder()
+	if not isfolder(SaveManager.Folder) then makefolder(SaveManager.Folder) end
+end
+
+local function path(name)
+	return SaveManager.Folder .. "/" .. name .. ".json"
+end
+
+function SaveManager:Save(name)
+	if not canFile then return false end
+	local data = {}
+	for k, el in pairs(Win.ConfigElements) do data[k] = el.Get() end
+	return (pcall(function()
+		ensureFolder()
+		writefile(path(name), HttpService:JSONEncode(data))
+	end))
+end
+
+function SaveManager:Load(name)
+	if not canFile then return false end
+	local ok, data = pcall(function() return HttpService:JSONDecode(readfile(path(name))) end)
+	if not ok or type(data) ~= "table" then return false end
+	for k, v in pairs(data) do
+		local el = Win.ConfigElements[k]
+		if el then
+			self.Loading = true
+			pcall(el.Set, v)
+			self.Loading = false
+		end
+	end
+	return true
+end
+
+function SaveManager:LoadAutoloadConfig()
+	if not canFile then return false end
+	local function current()
+		local ok, n = pcall(readfile, self.Folder .. "/autoload.txt")
+		return ok and n ~= "" and n or nil
+	end
+	local n = current()
+	if n then self:Load(n) end
+	-- auto-save the auto-load profile
+	task.spawn(function()
+		while Win.MainFrame and Win.MainFrame.Parent do
+			task.wait(3)
+			local p = current()
+			if p then self:Save(p) end
+		end
+	end)
+end
+
+function SaveManager:BuildConfigTab()
+	local s = newPage("Config"):CreateSection("Profiles")
+	local name = "default"
+	if canFile then
+		local ok, n = pcall(readfile, self.Folder .. "/autoload.txt")
+		if ok and n ~= "" then name = n end
+	end
+	local function notify(ok, text)
+		Library:Notify({ Title = "Config", Description = ok and text or "Failed (your executor may not support file saving)" })
+	end
+	local function profiles()
+		local out = { "default" }
+		if canFile and listfiles then
+			pcall(function()
+				for _, f in ipairs(listfiles(self.Folder)) do
+					local n = f:match("([^/\\]+)%.json$")
+					if n and not table.find(out, n) then out[#out + 1] = n end
+				end
+			end)
+		end
+		if not table.find(out, name) then out[#out + 1] = name end
+		return out
+	end
+	local function isAutoload(n)
+		local ok, cur = pcall(function() return readfile(self.Folder .. "/autoload.txt") end)
+		return ok and cur == n
+	end
+
+	s:Paragraph({ Title = "How to use", Content = "Pick a profile, press Save to store all your current settings, and Load to restore them later. Turn on Auto-load to restore it every time the script starts." })
+
+	local autoTog
+	local dd = s:Dropdown({ Title = "Profile", Desc = "Which saved setup to use", NoConfig = true, Options = profiles(), Value = name, Callback = function(v)
+		name = v
+		if autoTog then autoTog.Set(isAutoload(v) and true or false) end
+	end })
+
+	s:Button({ Title = "Save", Desc = "Save current settings into the selected profile", Callback = function()
+		notify(self:Save(name), "Saved profile: " .. name)
+	end })
+	s:Button({ Title = "Load", Desc = "Apply the selected profile", Callback = function()
+		notify(self:Load(name), "Loaded profile: " .. name)
+	end })
+	autoTog = s:Toggle({ Title = "Auto-load on start", Desc = "Load the selected profile automatically next time", NoConfig = true, Value = isAutoload(name) and true or false, Callback = function(v)
+		local ok = canFile and pcall(function()
+			ensureFolder()
+			writefile(self.Folder .. "/autoload.txt", v and name or "")
+		end)
+		notify(ok, v and ("Auto-load: " .. name) or "Auto-load turned off")
+	end })
+	s:Textbox({ Title = "New profile", Placeholder = "Type a name, press Enter", Callback = function(v)
+		local clean = v:gsub("[^%w_%-]", "")
+		if clean == "" then return end
+		name = clean
+		dd:Refresh(profiles())
+		dd.Set(name)
+		notify(true, "Profile \"" .. name .. "\" selected - press Save to create it")
+	end })
+end
+
+return Library
+end
+okLib, Library = pcall(fetchLib)
 if not okLib then
     warn("[MarvenRiz] UI lib failed: " .. tostring(Library))
     return
@@ -438,8 +1902,7 @@ WOU = { enabled = false, busy = false, selected = "WoU", state = "idle", tries =
     spawnSeq = 0, spawnAtFire = 0, cooldownUntil = 0, pendingAt = 0, farmMob = nil, lastIslandTp = 0 } -- Auto Boss WoU (50 Stand Arrow)
 HL = { enabled = false, busy = false, selected = "Homelander", state = "idle", tries = 0, beat = 0, gen = 0, runGen = 0,
     spawnSeq = 0, spawnAtFire = 0, cooldownUntil = 0, pendingAt = 0, farmMob = nil, lastIslandTp = 0 } -- Auto Boss Homelander
-GYU = { enabled = false, busy = false, selected = "Gyutaro", state = "idle", tries = 0, beat = 0, gen = 0, runGen = 0,
-    spawnSeq = 0, spawnAtFire = 0, cooldownUntil = 0, pendingAt = 0, farmMob = nil, lastIslandTp = 0 } -- Auto Boss Gyutaro
+KR = { enabled = false, fight = nil, locked = false } -- Auto Krampus + Snowman
 GZ = { enabled = false, fight = nil, locked = false } -- Auto Godzilla + Kaiju Hatchling
 LU = { enabled = false, busy = false, selected = "Luffy", state = "idle", tries = 0, beat = 0, gen = 0, runGen = 0,
     spawnSeq = 0, spawnAtFire = 0, cooldownUntil = 0, pendingAt = 0, cp = false } -- Auto Boss Luffy (Gear5) (global on purpose: local limit)
@@ -472,180 +1935,23 @@ function getBackpack()
     return LP:FindFirstChildOfClass("Backpack") or LP:FindFirstChild("Backpack")
 end
 
-local knownWeapons = {}          -- weapon name -> last time it was seen in Character/Backpack
 refreshingWeapons = false  -- true while the dropdown list is being refreshed
-local WEAPON_FORGET_AFTER = 20   -- seconds a weapon must be missing (while alive) to be dropped
 
--- ===== Weapon type resolver + scan tool (CONFIG.WT) =====
--- Type sources, in order: seller NPC label (what the game shows) -> Tool attributes/ToolTip ->
--- ReplicatedStorage.Skill / Items entry (attributes, Value children, parent folder names).
--- Unknown stays "?" and is retried on the next refresh (never cached).
-CONFIG.WT = { cache = {}, src = {}, report = "" }
-do
-    local WT = CONFIG.WT
-    local CANON = { melee = "Melee", sword = "Sword", special = "Special", accessory = "Accessory",
-        ["devil fruit"] = "Fruit", fruit = "Fruit", gun = "Gun", weapon = "Sword" }
-    local KEYS = { "Type", "WeaponType", "Category", "Class", "ItemType", "Kind", "Slot" }
-
-    function WT.norm(v)
-        if type(v) ~= "string" then return nil end
-        return CANON[(v:lower():gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", ""))]
-    end
-
-    -- looks at one instance: attributes, ValueBase children, ToolTip, then ancestor folder names
-    function WT.fromInstance(inst, rootStop)
-        if not inst then return nil end
-        for _, k in ipairs(KEYS) do
-            local t = WT.norm(inst:GetAttribute(k))
-            if t then return t, "attr " .. k end
-            local c = inst:FindFirstChild(k)
-            if c and c:IsA("ValueBase") then
-                t = WT.norm(tostring(c.Value))
-                if t then return t, "value " .. k end
-            end
-        end
-        if inst:IsA("Tool") then
-            local t = WT.norm(inst.ToolTip)
-            if t then return t, "ToolTip" end
-        end
-        local a = inst.Parent
-        while a and a ~= rootStop and a ~= game do
-            local t = WT.norm(a.Name)
-            if t then return t, "folder " .. a.Name end
-            a = a.Parent
-        end
-        return nil
-    end
-
-    local function findTool(name)
-        for _, c in ipairs({ LP.Character, getBackpack() }) do
-            local t = c and c:FindFirstChild(name)
-            if t and t:IsA("Tool") then return t end
-        end
-    end
-
-    function WT.resolve(name)
-        local c = WT.cache[name]
-        if c then return c, WT.src[name] end
-        local function done(t, src)
-            if t then WT.cache[name] = t; WT.src[name] = src end
-            return t, src
-        end
-        -- 1) seller NPC label (filled by the craft scan)
-        if CRAFT and CRAFT.list then
-            for _, w in ipairs(CRAFT.list) do
-                local t = w.name == name and WT.norm(w.type)
-                if t then return done(t, "seller NPC") end
-            end
-        end
-        -- 2) the Tool itself
-        local t, src = WT.fromInstance(findTool(name))
-        if t then return done(t, "Tool " .. src) end
-        -- 3) game data folders
-        for _, fname in ipairs({ "Skill", "Items" }) do
-            local root = ReplicatedStorage:FindFirstChild(fname)
-            local inst = root and root:FindFirstChild(name, true)
-            t, src = WT.fromInstance(inst, root)
-            if t then return done(t, fname .. " " .. src) end
-        end
-        return nil
-    end
-
-    function WT.label(name)
-        return name .. " [" .. (WT.resolve(name) or "?") .. "]"
-    end
-
-    -- returns label list (sorted by type, then name) + label->name map
-    function WT.labels()
-        local names, labels, map = listWeaponNames(), {}, {}
-        local rank = {}
-        for _, n in ipairs(names) do
-            local l = WT.label(n)
-            labels[#labels + 1] = l; map[l] = n; rank[l] = (WT.resolve(n) or "~") .. "|" .. n
-        end
-        table.sort(labels, function(a, b) return rank[a] < rank[b] end)
-        return labels, map
-    end
-
-    local function dumpInstance(inst)
-        if not inst then return "-" end
-        local parts = { inst.ClassName }
-        for k, v in pairs(inst:GetAttributes()) do parts[#parts + 1] = k .. "=" .. tostring(v) end
-        for _, ch in ipairs(inst:GetChildren()) do
-            parts[#parts + 1] = ch.Name .. ":" .. ch.ClassName .. (ch:IsA("ValueBase") and ("=" .. tostring(ch.Value)) or "")
-        end
-        return table.concat(parts, ", ")
-    end
-
-    -- full scan: every owned Tool, every weapon in ReplicatedStorage.Skill, every seller NPC
-    function WT.scan()
-        pcall(function() if refreshCraftList then refreshCraftList() end end)
-        local names, seen = {}, {}
-        local function add(n) if not seen[n] then seen[n] = true; names[#names + 1] = n end end
-        for _, n in ipairs(listWeaponNames()) do add(n) end
-        local skill = ReplicatedStorage:FindFirstChild("Skill")
-        if skill then for _, ch in ipairs(skill:GetChildren()) do add(ch.Name) end end
-        if CRAFT and CRAFT.list then for _, w in ipairs(CRAFT.list) do add(w.name) end end
-        table.sort(names)
-        local lines, unknown, byType = {}, {}, {}
-        for _, n in ipairs(names) do
-            local t, src = WT.resolve(n)
-            lines[#lines + 1] = string.format("%s | %s | %s", n, t or "?", src or "not found")
-            if t then byType[t] = (byType[t] or 0) + 1 else unknown[#unknown + 1] = n end
-        end
-        local head = {}
-        for t, c in pairs(byType) do head[#head + 1] = t .. "=" .. c end
-        table.sort(head)
-        local out = { "Scanned " .. #names .. " weapons  (" .. table.concat(head, ", ") .. ", ?=" .. #unknown .. ")" }
-        for _, l in ipairs(lines) do out[#out + 1] = l end
-        if #unknown > 0 then
-            out[#out + 1] = "--- raw data of unknown types (send this to fix the resolver) ---"
-            for _, n in ipairs(unknown) do
-                out[#out + 1] = n .. "\n  Tool : " .. dumpInstance(findTool(n))
-                    .. "\n  Skill: " .. dumpInstance(skill and skill:FindFirstChild(n, true))
-            end
-        end
-        WT.report = table.concat(out, "\n")
-        pcall(print, "[WeaponScan]\n" .. WT.report)
-        pcall(function() if setclipboard then setclipboard(WT.report) end end)
-        return WT.report, #names, #unknown
-    end
-end
-
+local lastWeaponNames = {}
+-- scans every Tool currently owned (Character + Backpack); the list is rebuilt from scratch on each call
 function listWeaponNames()
-    local now = tick()
     local char = LP.Character
     local hum = char and char:FindFirstChildOfClass("Humanoid")
     local bp = getBackpack()
-    local present = {}
-    local function add(container)
-        if not container then return end
-        for _, t in ipairs(container:GetChildren()) do
-            if t:IsA("Tool") then
-                present[t.Name] = true
-                knownWeapons[t.Name] = now
-            end
+    if not (hum and hum.Health > 0 and bp) then return lastWeaponNames end -- dead / respawning: keep the last list
+    local seen, names = {}, {}
+    for _, holder in ipairs({ char, bp }) do
+        for _, t in ipairs(holder:GetChildren()) do
+            if t:IsA("Tool") and not seen[t.Name] then seen[t.Name] = true; names[#names + 1] = t.Name end
         end
     end
-    add(char)
-    add(bp)
-
-    local alive = hum ~= nil and hum.Health > 0 and bp ~= nil
-    for name, seen in pairs(knownWeapons) do
-        if not present[name] then
-            if alive then
-                -- really gone (sold / stored / traded): forget it after a grace period
-                if now - seen > WEAPON_FORGET_AFTER then knownWeapons[name] = nil end
-            else
-                -- dead or respawning: freeze the timer so death never removes options
-                knownWeapons[name] = now
-            end
-        end
-    end
-
-    local names = {}
-    for n in pairs(knownWeapons) do table.insert(names, n) end
     table.sort(names)
+    lastWeaponNames = names
     return names
 end
 
@@ -948,33 +2254,10 @@ end
 
 end
 
-do
-local gyuCache, gyuScanAt = nil, 0
-function GYU.find()
-    if gyuCache and isAliveModel(gyuCache) then return gyuCache end
-    gyuCache = nil
-    if tick() - gyuScanAt < 0.3 then return nil end
-    gyuScanAt = tick()
-    local want = tostring(GYU.selected or ""):lower()
-    if want == "" then return nil end
-    local function isBoss(o)
-        if not o:IsA("Model") or o:FindFirstChildOfClass("Humanoid") == nil then return false end
-        local n = o.Name:lower()
-        return (n == want or n:find("^" .. want .. "[%s_%-%d]") ~= nil) and not n:find("summon", 1, true)
-            and isAliveModel(o) and getMobPart(o) ~= nil
-    end
-    local mr = getMobsRoot()
-    if mr then for _, o in ipairs(mr:GetDescendants()) do if isBoss(o) then gyuCache = o; return o end end end
-    for _, o in ipairs(Workspace:GetChildren()) do if isBoss(o) then gyuCache = o; return o end end
-    return nil
-end
-
-end
-
 local function autoFarmStepInner()
     farmEngaged = false
-    if VON.busy or SB.busy or GI.busy or LU.busy or WOU.busy or HL.busy or GYU.busy then return end -- summon sequence is moving the character
-    if not CONFIG.AutoFarm and not CONFIG.AutoBoss and not raidFarmActive and not VON.enabled and not SB.enabled and not GI.enabled and not LU.enabled and not WOU.enabled and not HL.enabled and not GYU.enabled and not DUO.enabled and not GZ.enabled and not GR.enabled and not ITEM.enabled then bossLocked = false; return end
+    if VON.busy or SB.busy or GI.busy or LU.busy or WOU.busy or HL.busy then return end -- summon sequence is moving the character
+    if not CONFIG.AutoFarm and not CONFIG.AutoBoss and not raidFarmActive and not VON.enabled and not SB.enabled and not GI.enabled and not LU.enabled and not WOU.enabled and not HL.enabled and not KR.enabled and not DUO.enabled and not GZ.enabled and not GR.enabled and not ITEM.enabled then bossLocked = false; return end
 
     local wantBoss = CONFIG.AutoBoss and not raidFarmActive and #CONFIG.BossNames > 0
     local wantMob = CONFIG.AutoFarm or raidFarmActive
@@ -1004,8 +2287,8 @@ local function autoFarmStepInner()
         wantMob = true; targetName = HL.farmMob -- missing Summon Orb / Temp V: farm the mob that drops it
     end
 
-    if GYU.enabled and GYU.farmMob and not raidFarmActive then
-        wantMob = true; targetName = GYU.farmMob -- no Brother Head: farm Daki
+    if KR.enabled and not raidFarmActive then
+        wantMob = true; targetName = "Snowman"
     end
 
     if GZ.enabled and not raidFarmActive then
@@ -1120,17 +2403,6 @@ local function autoFarmStepInner()
         end
     end
 
-    -- 2f) Auto Boss Gyutaro
-    if not bossLocked and GYU.enabled and not raidFarmActive then
-        local bm = GYU.find()
-        if bm then
-            bossLocked = true
-            currentTarget = bm
-            targetName = bm.Name
-            lastBossName = bm.Name
-        end
-    end
-
     -- Crimson + Ragna: direct fight only for a boss that cannot be dragged
     local duoFight = DUO.enabled and not raidFarmActive and DUO.fight
     if duoFight and isAliveModel(duoFight) then
@@ -1149,6 +2421,16 @@ local function autoFarmStepInner()
     elseif GZ.locked then
         bossLocked, GZ.locked, currentTarget = false, false, nil
         targetName = "Kaiju Hatchling"
+    end
+
+    -- Krampus (or a Snowman being grabbed)
+    local krFight = KR.enabled and not raidFarmActive and KR.fight
+    if krFight and isAliveModel(krFight) then
+        bossLocked, KR.locked = true, true
+        currentTarget, targetName = krFight, krFight.Name
+    elseif KR.locked then
+        bossLocked, KR.locked, currentTarget = false, false, nil
+        targetName = "Snowman"
     end
 
     -- 2) boss has priority: pick one as soon as any selected boss is alive
@@ -1200,9 +2482,9 @@ local function autoFarmStepInner()
     end
 end
 function autoFarmStep()
-    if VON.busy or SB.busy or GI.busy or LU.busy or WOU.busy or HL.busy or GYU.busy then return end
+    if VON.busy or SB.busy or GI.busy or LU.busy or WOU.busy or HL.busy then return end
     autoFarmStepInner()
-    if not (CONFIG.AutoFarm or CONFIG.AutoBoss or raidFarmActive or VON.enabled or SB.enabled or GI.enabled or LU.enabled or WOU.enabled or HL.enabled or GYU.enabled or DUO.enabled or GZ.enabled or GR.enabled) then
+    if not (CONFIG.AutoFarm or CONFIG.AutoBoss or raidFarmActive or VON.enabled or SB.enabled or GI.enabled or LU.enabled or WOU.enabled or HL.enabled or KR.enabled or DUO.enabled or GZ.enabled or GR.enabled) then
         holdCFrame = nil
         return
     end
@@ -1246,7 +2528,7 @@ end
 
 -- Skills only fire while a hack feature (currently Auto Farm) is running
 function isHackRunning()
-    return (CONFIG.AutoFarm or CONFIG.AutoBoss or raidFarmActive or VON.enabled or SB.enabled or GI.enabled or LU.enabled or WOU.enabled or HL.enabled or GYU.enabled or DUO.enabled or GZ.enabled or GR.enabled or ITEM.enabled) and farmEngaged
+    return (CONFIG.AutoFarm or CONFIG.AutoBoss or raidFarmActive or VON.enabled or SB.enabled or GI.enabled or LU.enabled or WOU.enabled or HL.enabled or KR.enabled or DUO.enabled or GZ.enabled or GR.enabled or ITEM.enabled) and farmEngaged
 end
 
 end
@@ -2257,7 +3539,7 @@ if not IN_RAID_MAP then
         end
     end})
     -- ===== ONE merged section: pick the boss to auto-summon, ONE toggle, ONE status =====
-    -- The six separate features (VON / SB list / Giorno / WoU / Homelander / Gyutaro) keep their own loops;
+    -- The six separate features (VON / SB list / Giorno / WoU / Homelander / Krampus) keep their own loops;
     -- this UI only decides which ONE of them is running.
     local sM = page:CreateSection("👹 Auto Boss Summon", "Left")
     local BOSS_CHOICES = {
@@ -2265,7 +3547,7 @@ if not IN_RAID_MAP then
         { label = "Giorno",       key = "GI" },
         { label = "WoU",          key = "WOU" },
         { label = "Homelander",   key = "HL" },
-        { label = "Gyutaro",      key = "GYU" },
+        { label = "Krampus",      key = "KR" },
         { label = "Luffy (Gear5)", key = "LU" },
         { label = "Crimson + Ragna", key = "DUO" },
         { label = "Godzilla",     key = "GZ" },
@@ -2321,7 +3603,7 @@ if not IN_RAID_MAP then
         GI = genericImpl(GI),
         WOU = genericImpl(WOU, function() WOU.lastFire = 0 end),
         HL = genericImpl(HL),
-        GYU = genericImpl(GYU, function() GYU.lastFire = 0 end),
+        KR = genericImpl(KR, function() KR.reset() end),
         DUO = genericImpl(DUO, function() DUO.reset() end),
         GZ = genericImpl(GZ, function() GZ.reset() end),
         LU = {
@@ -2381,9 +3663,9 @@ if not IN_RAID_MAP then
     bossSumPara = sM:Paragraph({Title = "Status", Content = "OFF"})
     local function bossSetStatus(m) pcall(function() bossSumPara:SetContent(m) end) end
     VON.setStatus = function(m) VON.status = m; bossSetStatus(m) end
-    SB.setStatus, GI.setStatus, WOU.setStatus, HL.setStatus, GYU.setStatus = bossSetStatus, bossSetStatus, bossSetStatus, bossSetStatus, bossSetStatus
+    SB.setStatus, GI.setStatus, WOU.setStatus, HL.setStatus = bossSetStatus, bossSetStatus, bossSetStatus, bossSetStatus
 
-    DUO.setStatus, GZ.setStatus, LU.setStatus = bossSetStatus, bossSetStatus, bossSetStatus
+    DUO.setStatus, GZ.setStatus, KR.setStatus, LU.setStatus = bossSetStatus, bossSetStatus, bossSetStatus, bossSetStatus
     -- used by the safety stops inside the features (BOSSAUTO.X.off(); setTog(BOSSAUTO.X.tog, false))
     local function bossAutoEntry(key, title, M)
         BOSSAUTO[key] = { title = title, tog = bossTog, isOn = function() return M.enabled end, off = function()
@@ -2397,7 +3679,7 @@ if not IN_RAID_MAP then
     bossAutoEntry("GI", "Auto Boss Giorno", GI)
     bossAutoEntry("WOU", "Auto Boss WoU", WOU)
     bossAutoEntry("HL", "Auto Boss Homelander", HL)
-    bossAutoEntry("GYU", "Auto Boss Gyutaro", GYU)
+    bossAutoEntry("KR", "Auto Krampus", KR)
     bossAutoEntry("DUO", "Auto Crimson + Ragna", DUO)
     bossAutoEntry("GZ", "Auto Godzilla", GZ)
     bossAutoEntry("LU", "Auto Boss Luffy (Gear5)", LU)
@@ -2560,7 +3842,7 @@ if not IN_RAID_MAP then
 
     local function busy()
         return CONFIG.AutoFarm or CONFIG.AutoBoss or VON.enabled or SB.enabled or GI.enabled or LU.enabled or WOU.enabled
-            or HL.enabled or GYU.enabled or DUO.enabled or GZ.enabled or GR.enabled
+            or HL.enabled or KR.enabled or DUO.enabled or GZ.enabled or GR.enabled
     end
 
     local function step()
@@ -2766,22 +4048,17 @@ do
     end})
 
     -- Weapons (weapon lock: only MAX_WEAPONS can be selected)
-    -- Dropdown entries are "Name [Type]" labels; CONFIG.WeaponNames always keeps the plain Tool names.
-    local initLabels, labelMap = CONFIG.WT.labels()
-    CONFIG.WT.map = labelMap
-    weaponDropdown = sWeapon:Dropdown({Title = "Weapons (select up to " .. MAX_WEAPONS .. ")", Options = initLabels, Multi = true, Value = {}, Max = MAX_WEAPONS, OnMax = function()
+    weaponDropdown = sWeapon:Dropdown({Title = "Weapons (select up to " .. MAX_WEAPONS .. ")", Options = listWeaponNames(), Multi = true, Value = {}, Max = MAX_WEAPONS, OnMax = function()
         Library:Notify({Title = "Weapon lock", Description = "Only " .. MAX_WEAPONS .. " weapons allowed. Deselect one to pick another.", Duration = 3})
     end, Callback = function(sel)
         if refreshingWeapons then return end
-        -- the library passes the same table every time, so edit it in place
+        -- the library passes the same table every time, so copy it
         if type(sel) ~= "table" then return end
-        local map = CONFIG.WT.map or {}
-        local known = {}
+		local known = {}
         for _, n in ipairs(listWeaponNames()) do known[n] = true end
         local dropped = false
         for i = #sel, 1, -1 do
-            local nm = map[sel[i]]
-            if not (nm and known[nm]) then table.remove(sel, i); dropped = true end
+            if not known[sel[i]] then table.remove(sel, i); dropped = true end
         end
         if dropped then
             Library:Notify({Title = "Weapons", Description = "Removed weapons you no longer have.", Duration = 3})
@@ -2790,7 +4067,8 @@ do
             end)
         end
         if #sel > MAX_WEAPONS then
-            -- Weapon lock: reject the newest pick, then re-sync the dropdown UI.
+            -- Weapon lock: reject the newest pick. The library hands us its own selection
+            -- table, so remove the extra entries in place, then re-sync the dropdown UI.
             while #sel > MAX_WEAPONS do table.remove(sel) end
             Library:Notify({
                 Title = "Weapon lock",
@@ -2803,24 +4081,10 @@ do
             end)
             return
         end
+        -- copy it, the library reuses the same table every time
         local copy = {}
-        for _, l in ipairs(sel) do table.insert(copy, map[l]) end
+        for _, n in ipairs(sel) do table.insert(copy, n) end
         CONFIG.WeaponNames = copy
-    end})
-
-    -- Scan tool: resolves the type of every weapon from all sources and prints/copies a report
-    local scanPara = sWeapon:Paragraph({Title = "Weapon type scan", Content = "Press Scan to detect weapon types."})
-    sWeapon:Button({Title = "Scan weapon types", Desc = "Detect every weapon's type (Skill folder, seller NPCs, Tools). Report is printed + copied.", Callback = function()
-        local ok, report, total, unk = pcall(CONFIG.WT.scan)
-        if not ok then
-            pcall(function() scanPara:SetContent("Scan error: " .. tostring(report)) end)
-            return
-        end
-        local shown = report
-        if #shown > 1500 then shown = shown:sub(1, 1500) .. "\n... (full report in console / clipboard)" end
-        pcall(function() scanPara:SetContent(shown) end)
-        Library:Notify({Title = "Weapon scan", Description = total .. " weapons, " .. unk .. " unknown type.", Duration = 4})
-        CONFIG.WT.dirty = true -- refresh dropdown labels on the next tick
     end})
 
     -- Skills (cast while Auto Farm or Auto Boss has a live target)
@@ -2989,7 +4253,7 @@ if not IN_RAID_MAP then
         while alive do
             task.wait(0.3)
             -- boss / mob farm has priority: fishing only runs while no target is engaged
-            local busy = farmEngaged or bossLocked or VON.busy or SB.busy or GI.busy or LU.busy or WOU.busy or HL.busy or GYU.busy
+            local busy = farmEngaged or bossLocked or VON.busy or SB.busy or GI.busy or LU.busy or WOU.busy or HL.busy
             CONFIG.FishCtl = FISH.enabled and not busy
             -- a boss / farm target is engaged (or Auto Fishing was switched off) while still fishing: cancel so skills work
             if (busy or not FISH.enabled) and tick() - FISH.lastCancel > 1
@@ -3672,7 +4936,7 @@ local SB_TIMEOUT = 30 -- seconds without a boss before pausing
 local function sbStep(gen)
     local function cur() return SB.enabled and SB.gen == gen end
     if not cur() then return end
-    if VON.enabled or GI.enabled or LU.enabled or WOU.enabled or HL.enabled or GYU.enabled or DUO.enabled or GZ.enabled then sbStatus("Turn off the other Auto Boss toggles first"); return end
+    if VON.enabled or GI.enabled or LU.enabled or WOU.enabled or HL.enabled or KR.enabled or DUO.enabled or GZ.enabled then sbStatus("Turn off the other Auto Boss toggles first"); return end
     local boss = SB.find()
     if boss and SB.selected == "Jotaro" then
         SB.state, SB.waitSince = "fighting", nil
@@ -3867,7 +5131,7 @@ end
 
 local function giStep(gen)
     local function cur() return GI.enabled and GI.gen == gen end
-    if VON.enabled or SB.enabled or LU.enabled or WOU.enabled or HL.enabled or GYU.enabled or DUO.enabled or GZ.enabled then giStatus("Turn off the other Auto Boss toggles first"); return end
+    if VON.enabled or SB.enabled or LU.enabled or WOU.enabled or HL.enabled or KR.enabled or DUO.enabled or GZ.enabled then giStatus("Turn off the other Auto Boss toggles first"); return end
     local boss = GI.find()
     if boss then
         GI.state = "fighting"; GI.tries = 0
@@ -4090,7 +5354,7 @@ end
 
 local function luStep(gen)
     local function cur() return LU.enabled and LU.gen == gen end
-    if VON.enabled or SB.enabled or GI.enabled or WOU.enabled or HL.enabled or GYU.enabled or DUO.enabled or GZ.enabled then
+    if VON.enabled or SB.enabled or GI.enabled or WOU.enabled or HL.enabled or KR.enabled or DUO.enabled or GZ.enabled then
         luStatus("Turn off the other Auto Boss toggles first"); return
     end
     local sun, cloud = itemCount("Sun"), itemCount("Cloud")
@@ -4257,7 +5521,7 @@ end
 
 local function wouStep(gen)
     local function cur() return WOU.enabled and WOU.gen == gen end
-    if VON.enabled or SB.enabled or GI.enabled or LU.enabled or HL.enabled or GYU.enabled or DUO.enabled or GZ.enabled then wouStatus("Turn off the other Auto Boss toggles first"); return end
+    if VON.enabled or SB.enabled or GI.enabled or LU.enabled or HL.enabled or KR.enabled or DUO.enabled or GZ.enabled then wouStatus("Turn off the other Auto Boss toggles first"); return end
     local boss = WOU.find()
     if boss then
         WOU.state = "fighting"; WOU.tries = 0
@@ -4445,7 +5709,7 @@ end
 
 local function hlStep(gen)
     local function cur() return HL.enabled and HL.gen == gen end
-    if VON.enabled or SB.enabled or GI.enabled or LU.enabled or WOU.enabled or GYU.enabled or DUO.enabled or GZ.enabled then hlStatus("Turn off the other Auto Boss toggles first"); return end
+    if VON.enabled or SB.enabled or GI.enabled or LU.enabled or WOU.enabled or KR.enabled or DUO.enabled or GZ.enabled then hlStatus("Turn off the other Auto Boss toggles first"); return end
     local boss = HL.find()
     if boss then
         HL.state = "fighting"; HL.tries = 0
@@ -4571,193 +5835,6 @@ task.spawn(function()
                 task.spawn(HL.run, HL.gen)
             elseif tick() - HL.beat > 15 then
                 HL.gen = HL.gen + 1; HL.busy = false; HL.state = "idle"; HL.tries = 0; HL.farmMob = nil
-                bossLocked = false; currentTarget = nil
-            end
-        end
-    end
-end)
-end
-
-end
-do
--- ================= AUTO BOSS GYUTARO (own toggle; direct summon packet, no NPC/GUI) =================
--- idle -> materials missing? farm them on their island -> ONE summon packet -> verify what the server consumed
---      -> pending -> fighting -> idle. Never fires while a boss is alive or pending, never re-fires once the
---      server consumed materials, and switches itself OFF if one summon consumes more than the requirement.
-do
-local GYU_REQS = {
-    { item = "Brother Head", amount = 1, island = "Halloween Island", mob = "Daki" },
-}
-local function gyuStatus(m) if GYU.setStatus and m ~= GYU.lastMsg then GYU.lastMsg = m; GYU.setStatus(m) end end
-
-local function gyuIsBoss(n)
-    local want = tostring(GYU.selected or ""):lower()
-    n = n:lower()
-    return want ~= "" and (n == want or n:find("^" .. want .. "[%s_%-%d]") ~= nil) and not n:find("summon", 1, true)
-end
-
-local function gyuWatch(model)
-    if GYU.watched == nil then GYU.watched = setmetatable({}, { __mode = "k" }) end
-    if GYU.watched[model] then return end
-    GYU.watched[model] = true
-    GYU.spawnSeq = GYU.spawnSeq + 1 -- counted the moment it appears, even if it dies in <1s
-end
-table.insert(conns, Workspace.DescendantAdded:Connect(function(o)
-    if not GYU.enabled then return end
-    pcall(function()
-        local m = o:IsA("Humanoid") and o.Parent or (o:IsA("Model") and o) or nil
-        if m and m:IsA("Model") and gyuIsBoss(m.Name) then gyuWatch(m) end
-    end)
-end))
-
-local function gyuCounts()
-    local c = {}
-    for _, r in ipairs(GYU_REQS) do c[r.item] = itemCount(r.item) end
-    return c
-end
-local function gyuMissing() -- first missing requirement (nil = everything is there)
-    for _, r in ipairs(GYU_REQS) do
-        local have = itemCount(r.item)
-        if have < r.amount then return r, have end
-    end
-end
-local function gyuSummary()
-    local parts = {}
-    for _, r in ipairs(GYU_REQS) do
-        local have = itemCount(r.item)
-        parts[#parts + 1] = ("%s: %d (~%d summons)"):format(r.item, have, math.floor(have / r.amount))
-    end
-    return ("Summons: %d | %s"):format(GYU.summons or 0, table.concat(parts, " | "))
-end
-
-local function gyuStep(gen)
-    local function cur() return GYU.enabled and GYU.gen == gen end
-    if VON.enabled or SB.enabled or GI.enabled or LU.enabled or WOU.enabled or HL.enabled or DUO.enabled or GZ.enabled then gyuStatus("Turn off the other Auto Boss toggles first"); return end
-    local boss = GYU.find()
-    if boss then
-        GYU.state = "fighting"; GYU.tries = 0
-        gyuStatus("Fighting " .. boss.Name .. " | " .. gyuSummary())
-        return
-    end
-    if GYU.state == "fighting" then
-        GYU.state = "idle"; GYU.cooldownUntil = tick() + 1.5 -- let the item counts refresh before checking again
-        gyuStatus("Boss defeated - checking materials")
-        return
-    end
-    if GYU.state == "pending" then
-        if GYU.spawnSeq > GYU.spawnAtFire then -- spawned and already dead
-            GYU.state = "idle"; GYU.cooldownUntil = tick() + 1.5
-            gyuStatus("Boss killed instantly - next round")
-            return
-        end
-        if tick() - GYU.pendingAt < 20 then gyuStatus("Summoned - waiting for the boss..."); return end
-        GYU.state = "idle"; GYU.cooldownUntil = tick() + 2
-        gyuStatus("Boss did not appear - rechecking materials (no blind re-summon)")
-        return
-    end
-    -- missing materials: TP to the island and farm the mob that drops them, then summon
-    local req, have = gyuMissing()
-    if req then
-        GYU.farmMob = req.mob
-        gyuStatus(("Need %d %s (have %d) - farming %s"):format(req.amount, req.item, have, req.mob))
-        local char = LP.Character
-        local isl = char and char:GetAttribute("Island")
-        if type(isl) == "string" and isl ~= req.island and tick() - GYU.lastIslandTp > 5 then
-            GYU.lastIslandTp = tick()
-            gyuStatus("Going to " .. req.island .. "...")
-            goToIsland(req.island)
-        end
-        return
-    end
-    GYU.farmMob = nil
-    if tick() < GYU.cooldownUntil then return end
-    if tick() - (GYU.lastFire or 0) < 5 then return end -- hard anti-spam between two packets
-    if GYU.tries >= 3 then
-        gyuStatus("Summon failed 3 times - pausing 10s")
-        GYU.tries = 0; GYU.cooldownUntil = tick() + 10
-        return
-    end
-    local hum = LP.Character and LP.Character:FindFirstChildOfClass("Humanoid")
-    if not getMyRoot() or not hum or hum.Health <= 0 then return end
-
-    local ok, err = pcall(function()
-        local sys = ReplicatedStorage:FindFirstChild("System")
-        local r1, r2 = sys and sys:FindFirstChild("Summon1"), sys and sys:FindFirstChild("Summon")
-        if not r1 and not r2 then gyuStatus("Summon remote not found"); GYU.cooldownUntil = tick() + 3; return end
-
-        -- packet format: the one that already worked, otherwise alternate between the two known formats
-        local fmt = GYU.fmt or ((GYU.tries % 2 == 0) and 1 or 2)
-        local before = gyuCounts()
-        GYU.spawnAtFire = GYU.spawnSeq
-        GYU.lastFire = tick()
-        gyuStatus("Summoning " .. tostring(GYU.selected) .. "... | " .. gyuSummary())
-        if (fmt == 2 and r2) or not r1 then
-            pcall(function() r2:FireServer(GYU.selected, true) end) -- System.Summon(boss, true)
-            fmt = 2
-        else
-            pcall(function() r1:FireServer(GYU.selected) end) -- System.Summon1(boss)
-            fmt = 1
-        end
-
-        -- wait for the boss OR for the server to take the materials. NEVER fire a second time in here.
-        local spawned, used = false, false
-        local t = tick()
-        while cur() and tick() - t < 6 do
-            if GYU.spawnSeq > GYU.spawnAtFire or GYU.find() then spawned = true; break end
-            for _, r in ipairs(GYU_REQS) do
-                if itemCount(r.item) < before[r.item] then used = true end
-            end
-            task.wait(0.1)
-        end
-        if not cur() then return end
-        if spawned or used then task.wait(1.2) end -- let the item counts settle, then audit the consumption
-        local after = gyuCounts()
-        for _, r in ipairs(GYU_REQS) do
-            local consumed = before[r.item] - after[r.item]
-            if consumed > r.amount then
-                BOSSAUTO.GYU.off(); setTog(BOSSAUTO.GYU.tog, false)
-                gyuStatus(("STOPPED: one summon consumed %d %s (expected %d). Materials protected."):format(consumed, r.item, r.amount))
-                return
-            end
-            if consumed > 0 then used = true end
-        end
-        if spawned then
-            GYU.fmt = fmt; GYU.summons = (GYU.summons or 0) + 1
-            GYU.state = "pending"; GYU.pendingAt = tick(); GYU.tries = 0
-        elseif used then
-            -- the server took the materials but the boss is not visible yet: wait for it, do NOT fire again
-            GYU.state = "pending"; GYU.pendingAt = tick(); GYU.tries = 0
-        else
-            GYU.tries += 1; GYU.cooldownUntil = tick() + 2
-            gyuStatus("Summon not accepted (no boss, nothing consumed) - retry " .. GYU.tries .. "/3")
-        end
-    end)
-    if GYU.gen == gen then GYU.busy = false end
-    if not ok then gyuStatus("Error: " .. tostring(err)); GYU.cooldownUntil = tick() + 2 end
-end
-
-function GYU.run(gen)
-    GYU.beat = tick()
-    while alive and GYU.enabled and GYU.gen == gen do
-        task.wait(0.15)
-        GYU.beat = tick()
-        local ok, err = pcall(gyuStep, gen)
-        if not ok then
-            if GYU.gen == gen then GYU.busy = false end
-            gyuStatus("Error: " .. tostring(err)); task.wait(1)
-        end
-    end
-end
-
-task.spawn(function()
-    while alive do
-        task.wait(0.3)
-        if GYU.enabled then
-            if GYU.runGen ~= GYU.gen then
-                GYU.runGen = GYU.gen
-                task.spawn(GYU.run, GYU.gen)
-            elseif tick() - GYU.beat > 15 then
-                GYU.gen = GYU.gen + 1; GYU.busy = false; GYU.state = "idle"; GYU.tries = 0; GYU.farmMob = nil
                 bossLocked = false; currentTarget = nil
             end
         end
@@ -5068,6 +6145,118 @@ task.spawn(function()
 end)
 end
 do
+-- ================= AUTO KRAMPUS + SNOWMAN =================
+-- Farms Snowman and pulls all of them to one spot; sticks to Krampus while it is alive.
+local MOB, ISLAND = "Snowman", "Christmas Island"
+local boss, anchor, grab, grabUntil, lastScan, lastTp = nil, nil, nil, 0, 0, 0
+local mobs, visited, partsOf = {}, setmetatable({}, { __mode = "k" }), setmetatable({}, { __mode = "k" })
+
+function KR.reset()
+    boss, anchor, grab, mobs, lastScan = nil, nil, nil, {}, 0
+    KR.fight, KR.lastMsg = nil, nil
+end
+
+local function owns(part)
+    if not isnetworkowner then return nil end
+    local ok, res = pcall(isnetworkowner, part)
+    if ok then return res end
+end
+
+local function noCollide(model)
+    local list = partsOf[model]
+    if not list then
+        list = {}
+        for _, p in ipairs(model:GetDescendants()) do
+            if p:IsA("BasePart") then list[#list + 1] = p end
+        end
+        partsOf[model] = list
+    end
+    for _, p in ipairs(list) do p.CanCollide = false end
+end
+
+local function scan()
+    lastScan, mobs, boss = tick(), {}, nil
+    local root = getMobsRoot()
+    for _, m in ipairs(root and root:GetDescendants() or {}) do
+        if (m.Name == MOB or m.Name == "Krampus") and m:IsA("Model") and isAliveModel(m) and getMobPart(m) then
+            if m.Name == MOB then mobs[#mobs + 1] = m else boss = m end
+        end
+    end
+end
+
+local function physics()
+    if not KR.enabled or raidFarmActive then return end
+    if sethiddenproperty then pcall(sethiddenproperty, LP, "SimulationRadius", 1e9) end
+    -- the giant body pushed the character away from the target, so skills never fired: no collisions
+    if LP.Character then noCollide(LP.Character) end
+    local bossPart = boss and boss.Parent and getMobPart(boss)
+    if bossPart then noCollide(boss) end
+    local spot = bossPart and bossPart.Position or anchor
+    if not spot then return end
+    for _, m in ipairs(mobs) do
+        local part = m.Parent and m ~= grab and getMobPart(m)
+        if part and isAliveModel(m) and (part.Position - spot).Magnitude < 3000 and owns(part) ~= false then
+            noCollide(m)
+            part.CFrame = CFrame.new(spot)
+            part.AssemblyLinearVelocity, part.AssemblyAngularVelocity = Vector3.zero, Vector3.zero
+            m:FindFirstChildOfClass("Humanoid").WalkSpeed = 0
+        end
+    end
+end
+table.insert(conns, RunService.Stepped:Connect(function() pcall(physics) end))
+table.insert(conns, RunService.Heartbeat:Connect(function() pcall(physics) end))
+
+local function step()
+    if tick() - lastScan > 0.2 or (boss and not isAliveModel(boss)) then scan() end
+
+    -- gather spot (no boss): kept fixed until the group there is dead
+    if anchor then
+        local near = false
+        for _, m in ipairs(mobs) do
+            local part = m.Parent and getMobPart(m)
+            if part and (part.Position - anchor).Magnitude < 25 then near = true; break end
+        end
+        if not near then anchor = nil end
+    end
+    if not anchor and currentTarget and currentTarget.Name == MOB and isAliveModel(currentTarget) then
+        local part = getMobPart(currentTarget)
+        anchor = part and part.Position
+    end
+
+    -- a Snowman we do not own cannot be pulled (also while Krampus is alive): visit it for a moment, then pull it in
+    local bp = boss and boss.Parent and getMobPart(boss)
+    local spot = bp and bp.Position or anchor
+    if grab and (tick() > grabUntil or not isAliveModel(grab)) then grab = nil end
+    if not grab and isnetworkowner and spot then
+        for _, m in ipairs(mobs) do
+            local part = m.Parent and getMobPart(m)
+            if part and owns(part) == false and tick() - (visited[m] or 0) > 8 then
+                grab, grabUntil, visited[m] = m, tick() + 0.7, tick()
+                break
+            end
+        end
+    end
+    KR.fight = grab or boss
+
+    local char = LP.Character
+    local isl = char and char:GetAttribute("Island")
+    if not boss and #mobs == 0 and type(isl) == "string" and isl ~= ISLAND and tick() - lastTp > 5 then
+        lastTp = tick()
+        goToIsland(ISLAND)
+    end
+
+    local msg = (boss and "Krampus + " or "Farming ") .. #mobs .. " " .. MOB
+    if KR.setStatus and msg ~= KR.lastMsg then KR.lastMsg = msg; KR.setStatus(msg) end
+end
+
+task.spawn(function()
+    while alive do
+        task.wait(0.05)
+        if KR.enabled then pcall(step) end
+    end
+end)
+end
+do
 -- ================= AUTO GRIMOIRES =================
 -- Crafting = System.Grimoire:FireServer("<Name> Grimoire"). Missing materials are farmed on their island
 -- (Black Orb / Holy Fragment have no auto farm: the loop stops there). A grimoire that is already crafted
@@ -5236,29 +6425,27 @@ do
 -- ================= WEAPON LIST REFRESH =================
 local lastWeaponList = {}
 task.spawn(function()
-    while alive and task.wait(2) do
-        local labels, map = CONFIG.WT.labels()
-        local changed = (#labels ~= #lastWeaponList) or CONFIG.WT.dirty
+    while alive and task.wait(1) do -- refresh the weapon list every 1s
+        local names = listWeaponNames()
+        local changed = (#names ~= #lastWeaponList)
         if not changed then
-            for i = 1, #labels do
-                if labels[i] ~= lastWeaponList[i] then changed = true; break end
+            for i = 1, #names do
+                if names[i] ~= lastWeaponList[i] then changed = true; break end
             end
         end
         if changed and weaponDropdown then
-            CONFIG.WT.dirty = false
-            lastWeaponList = labels
-            CONFIG.WT.map = map
-            -- keep only selected weapons that still exist; map their names to the new labels
-            local nameToLabel = {}
-            for l, n in pairs(map) do nameToLabel[n] = l end
-            local saved, savedLabels = {}, {}
+            lastWeaponList = names
+            -- keep only selected weapons that still exist in the new list
+            local exists = {}
+            for _, n in ipairs(names) do exists[n] = true end
+            local saved = {}
             for _, n in ipairs(CONFIG.WeaponNames) do
-                if nameToLabel[n] then table.insert(saved, n); table.insert(savedLabels, nameToLabel[n]) end
+                if exists[n] then table.insert(saved, n) end
             end
             CONFIG.WeaponNames = saved
             refreshingWeapons = true
-            pcall(function() weaponDropdown:Refresh(labels) end)
-            pcall(weaponDropdown.Set, savedLabels) -- re-apply the selection (UI only)
+            pcall(function() weaponDropdown:Refresh(names) end)
+            pcall(weaponDropdown.Set, saved) -- re-apply the selection (UI only)
             refreshingWeapons = false
         end
     end
@@ -5739,7 +6926,7 @@ do
 -- Normal mobs have no drop info there, so only the known material -> mob pairs are listed.
 if not IN_RAID_MAP then
     local BOSSES = { "Speed", "Doraemon", "Akaza", "Itachi", "Clover Man", "Vergil", "Spaceship", "Godzilla",
-        "Crimson", "Ragna", "Jotaro", "Giorno", "WoU", "Homelander", "Gyutaro", "Flashy Flash", "Sukuna", "Aizen",
+        "Crimson", "Ragna", "Jotaro", "Giorno", "WoU", "Homelander", "Krampus", "Flashy Flash", "Sukuna", "Aizen",
         "Kokushibo", "Sung Jinwoo", "Okarun", "Modulo Yuji" }
     local MOB_DROPS = { -- item, mob, island
         { "Blue Orb", "Sonic", "Rock Island" }, { "Green Orb", "Green Lantern", "Rock Island" },
