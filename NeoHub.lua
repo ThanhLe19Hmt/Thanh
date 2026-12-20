@@ -996,7 +996,7 @@ function Library:CreateWindow(o)
 		nameLbl.Font, nameLbl.TextSize = Enum.Font.GothamBold, 17
 		nameLbl.TextColor3 = Color3.new(1, 1, 1)
 		local nameStroke = Instance.new("UIStroke", nameLbl) -- real outline around the letters
-		nameStroke.Color, nameStroke.Thickness, nameStroke.ApplyStrokeMode = Color3.new(0, 0, 0), 1.8, Enum.ApplyStrokeMode.Contextual
+		nameStroke.Color, nameStroke.Thickness, nameStroke.ApplyStrokeMode = Color3.fromRGB(20, 85, 230), 3, Enum.ApplyStrokeMode.Contextual
 		nameLbl.Position, nameLbl.Size = UDim2.fromOffset(ICON + GAP, 0), UDim2.fromOffset(BAR_W, NAME_H)
 		nameLbl.Parent = root
 
@@ -1054,7 +1054,7 @@ function Library:CreateWindow(o)
 		fpsLbl.Font, fpsLbl.TextSize, fpsLbl.TextColor3 = Enum.Font.GothamBold, 14, Color3.fromRGB(150, 200, 255)
 		fpsLbl.Position, fpsLbl.Size = UDim2.fromOffset(ICON + GAP, NAME_H + ICON + 4), UDim2.fromOffset(BAR_W, 18)
 		local fpsStroke = Instance.new("UIStroke", fpsLbl)
-		fpsStroke.Color, fpsStroke.Thickness, fpsStroke.ApplyStrokeMode = Color3.new(0, 0, 0), 1.2, Enum.ApplyStrokeMode.Contextual
+		fpsStroke.Color, fpsStroke.Thickness, fpsStroke.ApplyStrokeMode = Color3.fromRGB(20, 85, 230), 2.5, Enum.ApplyStrokeMode.Contextual
 		fpsLbl.Parent = root
 
 		-- X / + share one slot at the right end
