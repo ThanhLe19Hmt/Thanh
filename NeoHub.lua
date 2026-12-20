@@ -959,8 +959,10 @@ function Library:CreateWindow(o)
 		local UIS = game:GetService("UserInputService")
 		local DEEP = Color3.fromRGB(8, 36, 125)
 		local DARK = Color3.fromRGB(6, 9, 18)
-		local BAR_W, ICON, GAP, BTN = 132, 34, 6, 24
-		local PAD, ROOT_H, STROKE = 4, 68, 2.5 -- PAD = room for the thick border inside the clipping frame
+		local BAR_W, ICON, GAP, BTN = 180, 46, 8, 32
+		local BAR_H, NAME_H = 40, 22
+		local PAD, STROKE = 6, 3.5
+		local ROOT_H = NAME_H + ICON + 4 + 18 -- PAD = room for the thick border inside the clipping frame
 		local FULL_W = ICON + GAP + BAR_W + GAP + BTN
 		local END_X = ICON + GAP + BAR_W + GAP -- where the X / + slot sits when the bar is open
 
@@ -973,7 +975,7 @@ function Library:CreateWindow(o)
 			local g = Instance.new("UIGradient", s)
 			g.Color = ColorSequence.new({
 				ColorSequenceKeypoint.new(0, STYLE.accent2),
-				ColorSequenceKeypoint.new(0.5, Color3.fromRGB(4, 8, 24)),
+				ColorSequenceKeypoint.new(0.5, Color3.fromRGB(25, 80, 215)),
 				ColorSequenceKeypoint.new(1, STYLE.accent2),
 			})
 			return s, g
@@ -991,16 +993,16 @@ function Library:CreateWindow(o)
 		-- "Neo Hub": colour keeps cycling
 		local nameLbl = Instance.new("TextLabel")
 		nameLbl.Name, nameLbl.BackgroundTransparency, nameLbl.Text = "Name", 1, "Neo Hub"
-		nameLbl.Font, nameLbl.TextSize = Enum.Font.GothamBold, 14
+		nameLbl.Font, nameLbl.TextSize = Enum.Font.GothamBold, 17
 		nameLbl.TextColor3 = Color3.new(1, 1, 1)
 		local nameStroke = Instance.new("UIStroke", nameLbl) -- real outline around the letters
 		nameStroke.Color, nameStroke.Thickness, nameStroke.ApplyStrokeMode = Color3.new(0, 0, 0), 1.8, Enum.ApplyStrokeMode.Contextual
-		nameLbl.Position, nameLbl.Size = UDim2.fromOffset(ICON + GAP, 0), UDim2.fromOffset(BAR_W, 16)
+		nameLbl.Position, nameLbl.Size = UDim2.fromOffset(ICON + GAP, 0), UDim2.fromOffset(BAR_W, NAME_H)
 		nameLbl.Parent = root
 
 		local row = Instance.new("Frame")
 		row.Name, row.BackgroundTransparency = "Row", 1
-		row.Position, row.Size = UDim2.fromOffset(0, 18), UDim2.fromOffset(FULL_W, ICON)
+		row.Position, row.Size = UDim2.fromOffset(0, NAME_H), UDim2.fromOffset(FULL_W, ICON)
 		row.Parent = root
 
 		-- round menu icon (own circle)
@@ -1020,12 +1022,12 @@ function Library:CreateWindow(o)
 		barWrap.Parent = row
 		local bar = Instance.new("Frame")
 		bar.Name, bar.BorderSizePixel, bar.BackgroundColor3, bar.BackgroundTransparency = "Bar", 0, Color3.new(1, 1, 1), 0.3
-		bar.Position, bar.Size = UDim2.fromOffset(PAD, 3), UDim2.fromOffset(BAR_W, 28)
+		bar.Position, bar.Size = UDim2.fromOffset(PAD, (ICON - BAR_H) / 2), UDim2.fromOffset(BAR_W, BAR_H)
 		bar.Parent = barWrap
 		corner(bar)
 		local fill = Instance.new("UIGradient", bar)
 		fill.Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, DEEP), ColorSequenceKeypoint.new(1, Color3.new(0, 0, 0)) })
-		local barStroke, barGrad = stroke(bar, STROKE, 0.05)
+		local barStroke, barGrad = stroke(bar, STROKE, 0)
 
 		local content = Instance.new("Frame")
 		content.Name, content.BackgroundTransparency, content.Size = "Content", 1, UDim2.fromScale(1, 1)
@@ -1035,22 +1037,22 @@ function Library:CreateWindow(o)
 		cl.HorizontalAlignment, cl.VerticalAlignment = Enum.HorizontalAlignment.Center, Enum.VerticalAlignment.Center
 		-- status dot: green -> yellow -> red as play time grows
 		local dot = Instance.new("Frame")
-		dot.Name, dot.BorderSizePixel, dot.LayoutOrder, dot.Size = "StatusDot", 0, 1, UDim2.fromOffset(8, 8)
+		dot.Name, dot.BorderSizePixel, dot.LayoutOrder, dot.Size = "StatusDot", 0, 1, UDim2.fromOffset(11, 11)
 		corner(dot)
 		dot.Parent = content
 		local YELLOW_AT, RED_AT = 30 * 60, 60 * 60
 		local clock = Instance.new("TextLabel")
 		clock.Name, clock.BackgroundTransparency, clock.LayoutOrder = "Clock", 1, 2
-		clock.AutomaticSize, clock.Size = Enum.AutomaticSize.X, UDim2.fromOffset(0, 16)
-		clock.Font, clock.TextSize, clock.TextColor3 = Enum.Font.GothamMedium, 11, Color3.fromRGB(205, 220, 250)
+		clock.AutomaticSize, clock.Size = Enum.AutomaticSize.X, UDim2.fromOffset(0, 22)
+		clock.Font, clock.TextSize, clock.TextColor3 = Enum.Font.GothamBold, 15, Color3.fromRGB(205, 220, 250)
 		clock.Text = "Time | 00:00:00"
 		clock.Parent = content
 
 		-- FPS under the bar
 		local fpsLbl = Instance.new("TextLabel")
 		fpsLbl.Name, fpsLbl.BackgroundTransparency, fpsLbl.Text = "Fps", 1, "FPS | 0"
-		fpsLbl.Font, fpsLbl.TextSize, fpsLbl.TextColor3 = Enum.Font.GothamBold, 11, Color3.fromRGB(150, 200, 255)
-		fpsLbl.Position, fpsLbl.Size = UDim2.fromOffset(ICON + GAP, 18 + ICON + 3), UDim2.fromOffset(BAR_W, 14)
+		fpsLbl.Font, fpsLbl.TextSize, fpsLbl.TextColor3 = Enum.Font.GothamBold, 14, Color3.fromRGB(150, 200, 255)
+		fpsLbl.Position, fpsLbl.Size = UDim2.fromOffset(ICON + GAP, NAME_H + ICON + 4), UDim2.fromOffset(BAR_W, 18)
 		local fpsStroke = Instance.new("UIStroke", fpsLbl)
 		fpsStroke.Color, fpsStroke.Thickness, fpsStroke.ApplyStrokeMode = Color3.new(0, 0, 0), 1.2, Enum.ApplyStrokeMode.Contextual
 		fpsLbl.Parent = root
@@ -1063,12 +1065,12 @@ function Library:CreateWindow(o)
 		local function circleBtn(text)
 			local b = Instance.new("TextButton")
 			b.Name, b.AutoButtonColor, b.Text = text == "X" and "NeoClose" or "NeoPlus", false, text
-			b.Font, b.TextSize, b.TextColor3 = Enum.Font.GothamBold, 13, Color3.fromRGB(225, 235, 255)
+			b.Font, b.TextSize, b.TextColor3 = Enum.Font.GothamBold, 17, Color3.fromRGB(225, 235, 255)
 			b.BackgroundColor3, b.BackgroundTransparency = DARK, 0.2
 			b.AnchorPoint, b.Position, b.Size = Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.5), UDim2.fromOffset(BTN, BTN)
 			b.Parent = endSlot
 			corner(b)
-			local st, g = stroke(b, 2)
+			local st, g = stroke(b, 2.5)
 			local sc = Instance.new("UIScale", b)
 			return b, sc, st, g
 		end
