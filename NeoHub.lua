@@ -896,21 +896,11 @@ function Library:CreateWindow(o)
 			if c:IsA("TextLabel") then title = c end
 		end
 		if title then
-			title.Position = UDim2.new(0, 36, 0.5, 0)
+			title.Position = UDim2.new(0, 14, 0.5, 0)
 			local sub = title:FindFirstChild("SubTitle")
 			if sub then sub.Visible = false end -- hide the "by ..." line
 		end
 
-		-- round icon next to the left border
-		local icon = Instance.new("ImageLabel")
-		icon.Name, icon.BackgroundTransparency = "HubIcon", 1
-		icon.Image = "rbxassetid://91752692737186"
-		icon.AnchorPoint, icon.Position = Vector2.new(0, 0.5), UDim2.new(0, 5, 0.5, 0)
-		icon.Size = UDim2.fromOffset(26, 26)
-		Instance.new("UICorner", icon).CornerRadius = UDim.new(1, 0)
-		local iconStroke = Instance.new("UIStroke", icon)
-		iconStroke.Color, iconStroke.Thickness = ACCENT, 1.5
-		icon.Parent = topBar
 
 		-- blue border around the menu
 		local frameStroke = Instance.new("UIStroke", main)
@@ -936,32 +926,6 @@ function Library:CreateWindow(o)
 		})
 		line.Parent = topBar
 
-		-- play time + FPS, centered on the bar
-		local info = Instance.new("Frame")
-		info.Name, info.BackgroundTransparency = "Info", 1
-		info.AnchorPoint, info.Position = Vector2.new(0.5, 0.5), UDim2.new(0.5, 0, 0.5, 0)
-		info.AutomaticSize, info.Size = Enum.AutomaticSize.X, UDim2.fromOffset(0, 20)
-		local il = Instance.new("UIListLayout", info)
-		il.FillDirection, il.Padding = Enum.FillDirection.Horizontal, UDim.new(0, 6)
-		il.VerticalAlignment, il.HorizontalAlignment = Enum.VerticalAlignment.Center, Enum.HorizontalAlignment.Center
-		il.SortOrder = Enum.SortOrder.LayoutOrder
-		info.Parent = topBar
-
-		-- status dot: green -> yellow -> red as play time grows
-		local dot = Instance.new("Frame")
-		dot.Name, dot.BorderSizePixel, dot.LayoutOrder = "StatusDot", 0, 1
-		dot.Size = UDim2.fromOffset(10, 10)
-		Instance.new("UICorner", dot).CornerRadius = UDim.new(1, 0)
-		dot.Parent = info
-		local YELLOW_AT, RED_AT = 30 * 60, 60 * 60 -- seconds: yellow after 30 min, red after 60 min
-
-		local clock = Instance.new("TextLabel")
-		clock.Name, clock.BackgroundTransparency, clock.LayoutOrder = "Clock", 1, 2
-		clock.AutomaticSize, clock.Size = Enum.AutomaticSize.X, UDim2.fromOffset(0, 16)
-		clock.Font, clock.TextSize = Enum.Font.GothamMedium, 10
-		clock.TextColor3 = Color3.fromRGB(190, 205, 235)
-		clock.Text = "00:00:00 | 0 FPS"
-		clock.Parent = info
 
 		-- menu size (chosen from Setting > Menu)
 		local SIZES = { Small = { 470, 300 }, Medium = { 510, 340 }, Large = { 550, 380 } }
@@ -990,28 +954,154 @@ function Library:CreateWindow(o)
 		end)
 		applySize(startName, false)
 
-		-- smooth open / hide: scale "pop" around the menu center
+		-- ===== floating NeoBar:  [Neo Hub] / () [time | fps] (X)  ->  collapsed: () (+) =====
 		local TweenService = game:GetService("TweenService")
+		local UIS = game:GetService("UserInputService")
+		local DEEP = Color3.fromRGB(8, 36, 125)
+		local DARK = Color3.fromRGB(6, 9, 18)
+		local BAR_W, ICON, GAP, BTN = 124, 34, 6, 24
+		local FULL_W = ICON + GAP + BAR_W + GAP + BTN
+		local END_X = ICON + GAP + BAR_W + GAP -- where the X / + slot sits when the bar is open
+
+		local function corner(o) Instance.new("UICorner", o).CornerRadius = UDim.new(1, 0) end
+		local function stroke(o, th, tr) -- outline with a rotating blue/black gradient
+			local s = Instance.new("UIStroke")
+			s.Color, s.Thickness, s.Transparency = Color3.new(1, 1, 1), th, tr or 0
+			s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+			s.Parent = o
+			local g = Instance.new("UIGradient", s)
+			g.Color = ColorSequence.new({
+				ColorSequenceKeypoint.new(0, STYLE.accent2),
+				ColorSequenceKeypoint.new(0.5, Color3.fromRGB(4, 8, 24)),
+				ColorSequenceKeypoint.new(1, STYLE.accent2),
+			})
+			return s, g
+		end
+
+		local wg = Instance.new("ScreenGui")
+		wg.Name, wg.ResetOnSpawn, wg.DisplayOrder = "NeoBar", false, 999
+		wg.Parent = guiParent()
+
+		local root = Instance.new("Frame")
+		root.Name, root.BackgroundTransparency = "Root", 1
+		root.Size, root.Position = UDim2.fromOffset(FULL_W, 54), UDim2.new(0.5, -FULL_W / 2, 0, 6)
+		root.Parent = wg
+
+		-- "Neo Hub": colour keeps cycling
+		local nameLbl = Instance.new("TextLabel")
+		nameLbl.Name, nameLbl.BackgroundTransparency, nameLbl.Text = "Name", 1, "Neo Hub"
+		nameLbl.Font, nameLbl.TextSize = Enum.Font.GothamBold, 13
+		nameLbl.TextColor3, nameLbl.TextStrokeColor3, nameLbl.TextStrokeTransparency = Color3.new(1, 1, 1), Color3.new(0, 0, 0), 0.55
+		nameLbl.Position, nameLbl.Size = UDim2.fromOffset(ICON + GAP, 0), UDim2.fromOffset(BAR_W, 16)
+		nameLbl.Parent = root
+
+		local row = Instance.new("Frame")
+		row.Name, row.BackgroundTransparency = "Row", 1
+		row.Position, row.Size = UDim2.fromOffset(0, 18), UDim2.fromOffset(FULL_W, ICON)
+		row.Parent = root
+
+		-- round menu icon (own circle)
+		local iconBtn = Instance.new("ImageButton")
+		iconBtn.Name, iconBtn.AutoButtonColor, iconBtn.Image = "MenuIcon", false, "rbxassetid://91752692737186"
+		iconBtn.ScaleType, iconBtn.BackgroundColor3, iconBtn.BackgroundTransparency = Enum.ScaleType.Crop, DARK, 0.2
+		iconBtn.AnchorPoint, iconBtn.Position, iconBtn.Size = Vector2.new(0.5, 0.5), UDim2.fromOffset(ICON / 2, ICON / 2), UDim2.fromOffset(ICON, ICON)
+		iconBtn.Parent = row
+		corner(iconBtn)
+		local iconStroke, iconGrad = stroke(iconBtn, 1.5)
+		local iconSc = Instance.new("UIScale", iconBtn)
+
+		-- the bar: transparent, deep blue -> black
+		local barWrap = Instance.new("Frame")
+		barWrap.Name, barWrap.BackgroundTransparency, barWrap.ClipsDescendants = "BarWrap", 1, true
+		barWrap.Position, barWrap.Size = UDim2.fromOffset(ICON + GAP, 3), UDim2.fromOffset(BAR_W, 28)
+		barWrap.Parent = row
+		local bar = Instance.new("Frame")
+		bar.Name, bar.BorderSizePixel, bar.BackgroundColor3, bar.BackgroundTransparency = "Bar", 0, Color3.new(1, 1, 1), 0.3
+		bar.Size = UDim2.fromOffset(BAR_W, 28)
+		bar.Parent = barWrap
+		corner(bar)
+		local fill = Instance.new("UIGradient", bar)
+		fill.Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, DEEP), ColorSequenceKeypoint.new(1, Color3.new(0, 0, 0)) })
+		local barStroke, barGrad = stroke(bar, 1.2, 0.2)
+
+		local content = Instance.new("Frame")
+		content.Name, content.BackgroundTransparency, content.Size = "Content", 1, UDim2.fromScale(1, 1)
+		content.Parent = bar
+		local cl = Instance.new("UIListLayout", content)
+		cl.FillDirection, cl.Padding, cl.SortOrder = Enum.FillDirection.Horizontal, UDim.new(0, 6), Enum.SortOrder.LayoutOrder
+		cl.HorizontalAlignment, cl.VerticalAlignment = Enum.HorizontalAlignment.Center, Enum.VerticalAlignment.Center
+		-- status dot: green -> yellow -> red as play time grows
+		local dot = Instance.new("Frame")
+		dot.Name, dot.BorderSizePixel, dot.LayoutOrder, dot.Size = "StatusDot", 0, 1, UDim2.fromOffset(8, 8)
+		corner(dot)
+		dot.Parent = content
+		local YELLOW_AT, RED_AT = 30 * 60, 60 * 60
+		local clock = Instance.new("TextLabel")
+		clock.Name, clock.BackgroundTransparency, clock.LayoutOrder = "Clock", 1, 2
+		clock.AutomaticSize, clock.Size = Enum.AutomaticSize.X, UDim2.fromOffset(0, 16)
+		clock.Font, clock.TextSize, clock.TextColor3 = Enum.Font.GothamMedium, 11, Color3.fromRGB(205, 220, 250)
+		clock.Text = "00:00:00 | 0"
+		clock.Parent = content
+
+		-- X / + share one slot at the right end
+		local endSlot = Instance.new("Frame")
+		endSlot.Name, endSlot.BackgroundTransparency = "EndSlot", 1
+		endSlot.Position, endSlot.Size = UDim2.fromOffset(END_X, (ICON - BTN) / 2), UDim2.fromOffset(BTN, BTN)
+		endSlot.Parent = row
+		local function circleBtn(text)
+			local b = Instance.new("TextButton")
+			b.Name, b.AutoButtonColor, b.Text = text == "X" and "NeoClose" or "NeoPlus", false, text
+			b.Font, b.TextSize, b.TextColor3 = Enum.Font.GothamBold, 13, Color3.fromRGB(225, 235, 255)
+			b.BackgroundColor3, b.BackgroundTransparency = DARK, 0.2
+			b.AnchorPoint, b.Position, b.Size = Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.5), UDim2.fromOffset(BTN, BTN)
+			b.Parent = endSlot
+			corner(b)
+			local st, g = stroke(b, 1.5)
+			local sc = Instance.new("UIScale", b)
+			return b, sc, st, g
+		end
+		local closeBtn, closeSc, closeStroke, closeGrad = circleBtn("X")
+		local plusBtn, plusSc, plusStroke, plusGrad = circleBtn("+")
+		plusBtn.Visible, plusSc.Scale = false, 0
+
+		-- hover / press feedback
+		local function hover(b, st, tint, scale)
+			local over = false
+			b.MouseEnter:Connect(function()
+				over = true
+				tw(st, 0.15, { Thickness = 2.2 })
+				if scale then tw(scale, 0.16, { Scale = 1.1 }) else tw(b, 0.18, { Rotation = 90, BackgroundColor3 = tint, BackgroundTransparency = 0.05 }) end
+			end)
+			b.MouseLeave:Connect(function()
+				over = false
+				tw(st, 0.2, { Thickness = 1.5 })
+				if scale then tw(scale, 0.2, { Scale = 1 }) else tw(b, 0.22, { Rotation = 0, BackgroundColor3 = DARK, BackgroundTransparency = 0.2 }) end
+			end)
+			b.MouseButton1Down:Connect(function()
+				if scale then tw(scale, 0.08, { Scale = 0.9 }) else tw(b, 0.08, { Size = UDim2.fromOffset(BTN - 4, BTN - 4) }) end
+			end)
+			b.MouseButton1Up:Connect(function()
+				if scale then tw(scale, 0.12, { Scale = over and 1.1 or 1 }) else tw(b, 0.12, { Size = UDim2.fromOffset(BTN, BTN) }) end
+			end)
+		end
+		hover(iconBtn, iconStroke, nil, iconSc)
+		hover(closeBtn, closeStroke, Color3.fromRGB(200, 45, 60))
+		hover(plusBtn, plusStroke, Color3.fromRGB(20, 85, 230))
+
+		-- main menu: smooth scale pop around its center
 		local uiScale = Instance.new("UIScale")
 		uiScale.Scale = 1
 		uiScale.Parent = main
-		local MINI_SCALE = 0.85 -- minimized bar is drawn smaller
-		local restScale, appliedX, appliedY = 1, 0, 0
-		local hovering, pressing, dragging, miniPos = false, false, false, nil
 		local animToken, animating, home = 0, false, nil
-		local function animate(fromS, toS, dur, style, dir, done)
+		local function pop(fromS, toS, dur, style, dir, done)
 			animToken = animToken + 1
 			local tok = animToken
-			if not animating then
-				home = UDim2.new(main.Position.X.Scale, main.Position.X.Offset - appliedX, main.Position.Y.Scale, main.Position.Y.Offset - appliedY)
-				appliedX, appliedY = 0, 0
-			end
+			if not animating then home = main.Position end
 			animating = true
 			local w, h = main.Size.X.Offset, main.Size.Y.Offset
 			local function apply(sc)
-				local base = home
 				uiScale.Scale = sc
-				main.Position = UDim2.new(base.X.Scale, base.X.Offset + w * (1 - sc) / 2, base.Y.Scale, base.Y.Offset + h * (1 - sc) / 2)
+				main.Position = UDim2.new(home.X.Scale, home.X.Offset + w * (1 - sc) / 2, home.Y.Scale, home.Y.Offset + h * (1 - sc) / 2)
 			end
 			local nv = Instance.new("NumberValue")
 			nv.Value = fromS
@@ -1019,146 +1109,113 @@ function Library:CreateWindow(o)
 			nv:GetPropertyChangedSignal("Value"):Connect(function()
 				if tok == animToken then apply(nv.Value) end
 			end)
-			local tw = TweenService:Create(nv, TweenInfo.new(dur, style, dir), { Value = toS })
-			tw.Completed:Connect(function()
+			local t = TweenService:Create(nv, TweenInfo.new(dur, style, dir), { Value = toS })
+			t.Completed:Connect(function()
 				nv:Destroy()
 				if tok == animToken then
 					animating = false
-					local base = home
-					uiScale.Scale = restScale
-					appliedX, appliedY = w * (1 - restScale) / 2, h * (1 - restScale) / 2
-					main.Position = UDim2.new(base.X.Scale, base.X.Offset + appliedX, base.Y.Scale, base.Y.Offset + appliedY)
 					if done then done() end
+					uiScale.Scale = 1
+					main.Position = home
 				end
 			end)
-			tw:Play()
+			t:Play()
 		end
-		Win.ToggleMenu = function()
-			if main.Visible then
-				animate(restScale, restScale * 0.9, 0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.In, function() main.Visible = false end)
-			else
+		local menuOpen = main.Visible
+		local function setMenu(on)
+			if on == menuOpen then return end
+			menuOpen = on
+			if on then
+				local from = main.Visible and uiScale.Scale or 0.9
 				main.Visible = true
-				animate(restScale * 0.9, restScale, 0.24, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
-			end
-		end
-		window.Minimize = function() Win.ToggleMenu() end -- the hotkey calls window:Minimize()
-
-		-- minimized: hide the title; small pop when minimizing / restoring
-		local lastMini = main.Size.Y.Offset <= TOPH
-		main:GetPropertyChangedSignal("Size"):Connect(function()
-			local mini = main.Size.Y.Offset <= TOPH
-			if title then title.Visible = not mini end
-			if mini ~= lastMini then
-				lastMini = mini
-				hovering, pressing, dragging = false, false, false
-				restScale = mini and MINI_SCALE or 1
-				task.defer(function()
-					animating = false -- Position was just set by the library: re-capture it
-					appliedX, appliedY = 0, 0
-					if mini then
-						if miniPos then main.Position = miniPos end
-						animate(1, restScale, 0.24, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
-					else
-						animate(0.9, 1, 0.22, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
-					end
+				pop(from, 1, 0.26, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+			else
+				pop(uiScale.Scale, 0.9, 0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.In, function()
+					if not menuOpen then main.Visible = false end
 				end)
 			end
-		end)
-
-		-- minimized bar: grows a little on hover, squeezes on press; the + / x buttons react too
-		local function settleMini()
-			if main.Size.Y.Offset > TOPH then return end
-			local target = (pressing and not dragging) and 0.8 or ((hovering or dragging) and 0.92 or MINI_SCALE)
-			restScale = target
-			animate(uiScale.Scale, target, pressing and 0.08 or 0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-			tw(frameStroke, 0.16, { Transparency = (hovering or pressing) and 0 or 0.3, Thickness = hovering and 2.2 or 1.5 })
 		end
-		local function isPress(i) return i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch end
-		-- drag the minimized bar: follows the cursor 1:1 (no tween), clamped to the screen
-		local UIS = game:GetService("UserInputService")
-		local lastPos
-		local function overButtons(pos)
-			for _, bname in ipairs({ "Close", "Minimize" }) do
-				local b = main:FindFirstChild(bname, true)
-				if b then
-					local ap, as = b.AbsolutePosition, b.AbsoluteSize
-					if pos.X >= ap.X - 6 and pos.X <= ap.X + as.X + 6 and pos.Y >= ap.Y - 6 and pos.Y <= ap.Y + as.Y + 6 then return true end
-				end
-			end
-			return false
-		end
-		local function endDrag()
-			if dragging then
-				local P = main.Position
-				miniPos = animating and home or UDim2.new(P.X.Scale, P.X.Offset - appliedX, P.Y.Scale, P.Y.Offset - appliedY)
-			end
-			dragging, pressing, lastPos = false, false, nil
-			settleMini()
-		end
-		UIS.InputChanged:Connect(function(i)
-			if not lastPos or main.Size.Y.Offset > TOPH then return end
-			if i.UserInputType ~= Enum.UserInputType.MouseMovement and i.UserInputType ~= Enum.UserInputType.Touch then return end
-			local cur = Vector2.new(i.Position.X, i.Position.Y)
-			local dx, dy = cur.X - lastPos.X, cur.Y - lastPos.Y
-			if not dragging then
-				if math.abs(dx) + math.abs(dy) < 2 then return end
-				dragging = true
-				settleMini()
-			end
-			local cam = workspace.CurrentCamera
-			if cam then
-				local vp, ap, as = cam.ViewportSize, main.AbsolutePosition, main.AbsoluteSize
-				dx = math.clamp(ap.X + dx, 4, math.max(4, vp.X - as.X - 4)) - ap.X
-				dy = math.clamp(ap.Y + dy, 0, math.max(0, vp.Y - as.Y - 4)) - ap.Y
-			end
-			lastPos = cur
-			local P = main.Position
-			main.Position = UDim2.new(P.X.Scale, P.X.Offset + dx, P.Y.Scale, P.Y.Offset + dy)
-			if animating and home then home = UDim2.new(home.X.Scale, home.X.Offset + dx, home.Y.Scale, home.Y.Offset + dy) end
-		end)
-		UIS.InputEnded:Connect(function(i)
-			if lastPos and (i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch) then endDrag() end
-		end)
-		main.MouseEnter:Connect(function() hovering = true; settleMini() end)
-		main.MouseLeave:Connect(function() hovering = false; if not pressing then settleMini() end end)
-		topBar.InputBegan:Connect(function(i)
-			if isPress(i) and main.Size.Y.Offset <= TOPH and not overButtons(Vector2.new(i.Position.X, i.Position.Y)) then
-				pressing, lastPos = true, Vector2.new(i.Position.X, i.Position.Y)
-				settleMini()
-			end
-		end)
-		-- release is handled globally above (the cursor may leave the bar while dragging)
+		Win.SetMenu = setMenu
+		Win.ToggleMenu = function() setMenu(not menuOpen) end
+		window.Minimize = function() Win.ToggleMenu() end -- the hotkey calls window:Minimize()
+		-- the bar now owns open / close: hide the old buttons of the menu title bar
 		for _, bname in ipairs({ "Close", "Minimize" }) do
 			local b = main:FindFirstChild(bname, true)
-			if b and b:IsA("ImageButton") then
-				local sc = Instance.new("UIScale", b)
-				local over = false
-				b.MouseEnter:Connect(function() over = true; tw(sc, 0.14, { Scale = 1.2 }); tw(b, 0.14, { ImageColor3 = STYLE.accent2 }) end)
-				b.MouseLeave:Connect(function() over = false; tw(sc, 0.18, { Scale = 1 }); tw(b, 0.18, { ImageColor3 = Color3.new(1, 1, 1) }) end)
-				b.MouseButton1Down:Connect(function() tw(sc, 0.08, { Scale = 0.82 }) end)
-				b.MouseButton1Up:Connect(function() tw(sc, 0.12, { Scale = over and 1.2 or 1 }) end)
-			end
+			if b then b.Visible = false end
 		end
 
-		-- FPS + play time
-		local frames = 0
-		local fpsConn = RunService.Heartbeat:Connect(function() frames = frames + 1 end)
-		local start = os.clock()
+		-- collapse: () [bar] (X)  <->  () (+)
+		local collapsed = false
+		local function setCollapsed(c)
+			if c == collapsed then return end
+			collapsed = c
+			local slide = TweenInfo.new(0.34, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+			TweenService:Create(barWrap, slide, { Size = UDim2.fromOffset(c and 0 or BAR_W, 28) }):Play()
+			TweenService:Create(endSlot, slide, { Position = UDim2.fromOffset(c and ICON + GAP or END_X, (ICON - BTN) / 2) }):Play()
+			tw(nameLbl, 0.25, { TextTransparency = c and 1 or 0, TextStrokeTransparency = c and 1 or 0.55 })
+			local inB, inSc, outB, outSc
+			if c then inB, inSc, outB, outSc = plusBtn, plusSc, closeBtn, closeSc else inB, inSc, outB, outSc = closeBtn, closeSc, plusBtn, plusSc end
+			inB.Visible = true
+			TweenService:Create(inSc, TweenInfo.new(0.32, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+			TweenService:Create(outSc, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Scale = 0 }):Play()
+			task.delay(0.18, function()
+				if (inB == plusBtn) == collapsed then outB.Visible = false end
+			end)
+		end
+
+		iconBtn.Activated:Connect(function()
+			if collapsed then
+				Win.ToggleMenu()
+			else
+				setCollapsed(true) -- bar folds away and the menu opens
+				setMenu(true)
+			end
+		end)
+		plusBtn.Activated:Connect(function() setCollapsed(false) end)
+		closeBtn.Activated:Connect(function() if gui then gui:Destroy() end end)
+		gui.Destroying:Connect(function() wg:Destroy() end)
+
+		-- drag the whole widget by the bar / name
+		local dragFrom, dragStartAbs
+		local function isPress(i) return i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch end
+		local function beginDrag(i)
+			if not isPress(i) then return end
+			dragFrom = Vector2.new(i.Position.X, i.Position.Y)
+			dragStartAbs = root.AbsolutePosition - wg.AbsolutePosition
+		end
+		bar.InputBegan:Connect(beginDrag)
+		nameLbl.InputBegan:Connect(function(i) if not collapsed then beginDrag(i) end end)
+		UIS.InputChanged:Connect(function(i)
+			if not dragFrom then return end
+			if i.UserInputType ~= Enum.UserInputType.MouseMovement and i.UserInputType ~= Enum.UserInputType.Touch then return end
+			local d = Vector2.new(i.Position.X, i.Position.Y) - dragFrom
+			local vp = wg.AbsoluteSize
+			local x = math.clamp(dragStartAbs.X + d.X, 0, math.max(0, vp.X - FULL_W))
+			local y = math.clamp(dragStartAbs.Y + d.Y, 0, math.max(0, vp.Y - 54))
+			root.Position = UDim2.fromOffset(x, y)
+		end)
+		UIS.InputEnded:Connect(function(i) if isPress(i) then dragFrom = nil end end)
+
+		-- animation: rainbow name + rotating gradients; play time + FPS every second
+		local frames, start = 0, os.clock()
+		local hb = RunService.Heartbeat:Connect(function()
+			frames = frames + 1
+			local t = os.clock()
+			nameLbl.TextColor3 = Color3.fromHSV((t * 0.18) % 1, 0.65, 1)
+			local rot = (t * 70) % 360
+			iconGrad.Rotation, barGrad.Rotation, closeGrad.Rotation, plusGrad.Rotation = rot, rot, rot, rot
+		end)
+		wg.Destroying:Connect(function() hb:Disconnect() end)
 		task.spawn(function()
-			while clock.Parent and gui.Parent do
+			while wg.Parent and gui.Parent do
 				local t = math.floor(os.clock() - start)
-				if main.Size.Y.Offset <= TOPH then
-					clock.Text = string.format("%02d:%02d:%02d", math.floor(t / 3600), math.floor(t / 60) % 60, t % 60)
-				else
-					clock.Text = string.format("%02d:%02d:%02d | %d FPS", math.floor(t / 3600), math.floor(t / 60) % 60, t % 60, frames)
-				end
+				clock.Text = string.format("%02d:%02d:%02d | %d", math.floor(t / 3600), math.floor(t / 60) % 60, t % 60, frames)
 				frames = 0
 				dot.BackgroundColor3 = (t >= RED_AT and Color3.fromRGB(235, 60, 60))
 					or (t >= YELLOW_AT and Color3.fromRGB(245, 200, 40))
 					or Color3.fromRGB(60, 220, 110)
 				task.wait(1)
 			end
-			fpsConn:Disconnect()
 		end)
 	end
 
