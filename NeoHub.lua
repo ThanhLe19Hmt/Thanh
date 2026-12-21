@@ -932,21 +932,13 @@ function Library:CreateWindow(o)
 		icon.Size = UDim2.fromOffset(26, 26)
 		Instance.new("UICorner", icon).CornerRadius = UDim.new(1, 0)
 		local iconStroke = Instance.new("UIStroke", icon)
-		iconStroke.Color, iconStroke.Thickness = ACCENT, 1.5
+		iconStroke.Color, iconStroke.Thickness, iconStroke.Transparency = Color3.new(1, 1, 1), 1, 0.6
 		icon.Parent = topBar
 
 		-- blue border around the menu
 		local frameStroke = Instance.new("UIStroke", main)
-		frameStroke.Color, frameStroke.Thickness, frameStroke.Transparency = ACCENT, 1.5, 0.3
+		frameStroke.Color, frameStroke.Thickness, frameStroke.Transparency = Color3.new(1, 1, 1), 1, 0.8
 		frameStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-		local sg = Instance.new("UIGradient", frameStroke)
-		sg.Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, ACCENT),
-			ColorSequenceKeypoint.new(0.5, Color3.fromRGB(30, 30, 30)),
-			ColorSequenceKeypoint.new(1, ACCENT),
-		})
-		sg.Rotation = 45
-
 		-- gradient line under the title bar
 		local line = Instance.new("Frame")
 		line.Name, line.BorderSizePixel = "AccentLine", 0
@@ -1018,7 +1010,7 @@ function Library:CreateWindow(o)
 		local uiScale = Instance.new("UIScale")
 		uiScale.Scale = 1
 		uiScale.Parent = main
-		local MINI_SCALE = 0.85 -- minimized bar is drawn smaller
+		local MINI_SCALE = 1
 		local restScale, appliedX, appliedY = 1, 0, 0
 		local hovering, pressing, dragging, miniPos = false, false, false, nil
 		local animToken, animating, home = 0, false, nil
@@ -1066,11 +1058,34 @@ function Library:CreateWindow(o)
 		end
 		window.Minimize = function() Win.ToggleMenu() end -- the hotkey calls window:Minimize()
 
+		-- minimized pill: icon, name, divider, + and x
+		local miniName = Instance.new("TextLabel")
+		miniName.Name, miniName.BackgroundTransparency, miniName.Text = "MiniName", 1, "Neo Hub"
+		miniName.Font, miniName.TextSize, miniName.TextColor3 = Enum.Font.GothamBold, 13, Color3.new(1, 1, 1)
+		miniName.TextXAlignment = Enum.TextXAlignment.Left
+		miniName.Position, miniName.Size = UDim2.fromOffset(40, 0), UDim2.new(0, 90, 1, 0)
+		miniName.Parent = topBar
+		local divider = Instance.new("Frame")
+		divider.Name, divider.BorderSizePixel = "MiniDivider", 0
+		divider.BackgroundColor3, divider.BackgroundTransparency = Color3.new(1, 1, 1), 0.8
+		divider.AnchorPoint, divider.Position, divider.Size = Vector2.new(0, 0.5), UDim2.new(0, 134, 0.5, 0), UDim2.fromOffset(1, 18)
+		divider.Parent = topBar
+		local hubCorner = main:FindFirstChildOfClass("UICorner") or Instance.new("UICorner", main)
+		local fullRadius = hubCorner.CornerRadius
+		local function miniStyle(mini)
+			miniName.Visible, divider.Visible = mini, mini
+			info.Visible, line.Visible = not mini, not mini
+			hubCorner.CornerRadius = mini and UDim.new(1, 0) or fullRadius
+			main.BackgroundTransparency = mini and 0.15 or BG_ALPHA
+		end
+		miniStyle(main.Size.Y.Offset <= TOPH)
+
 		-- minimized: hide the title; small pop when minimizing / restoring
 		local lastMini = main.Size.Y.Offset <= TOPH
 		main:GetPropertyChangedSignal("Size"):Connect(function()
 			local mini = main.Size.Y.Offset <= TOPH
 			if title then title.Visible = not mini end
+			miniStyle(mini)
 			if mini ~= lastMini then
 				lastMini = mini
 				hovering, pressing, dragging = false, false, false
@@ -1091,10 +1106,10 @@ function Library:CreateWindow(o)
 		-- minimized bar: grows a little on hover, squeezes on press; the + / x buttons react too
 		local function settleMini()
 			if main.Size.Y.Offset > TOPH then return end
-			local target = (pressing and not dragging) and 0.8 or ((hovering or dragging) and 0.92 or MINI_SCALE)
+			local target = (pressing and not dragging) and 0.96 or ((hovering or dragging) and 1.03 or MINI_SCALE)
 			restScale = target
 			animate(uiScale.Scale, target, pressing and 0.08 or 0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-			tw(frameStroke, 0.16, { Transparency = (hovering or pressing) and 0 or 0.3, Thickness = hovering and 2.2 or 1.5 })
+			tw(frameStroke, 0.16, { Transparency = (hovering or pressing) and 0.45 or 0.8 })
 		end
 		local function isPress(i) return i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch end
 		-- drag the minimized bar: follows the cursor 1:1 (no tween), clamped to the screen
@@ -1156,10 +1171,10 @@ function Library:CreateWindow(o)
 			if b and b:IsA("ImageButton") then
 				local sc = Instance.new("UIScale", b)
 				local over = false
-				b.MouseEnter:Connect(function() over = true; tw(sc, 0.14, { Scale = 1.2 }); tw(b, 0.14, { ImageColor3 = STYLE.accent2 }) end)
+				b.MouseEnter:Connect(function() over = true; tw(sc, 0.14, { Scale = 1.1 }); tw(b, 0.14, { ImageColor3 = STYLE.accent2 }) end)
 				b.MouseLeave:Connect(function() over = false; tw(sc, 0.18, { Scale = 1 }); tw(b, 0.18, { ImageColor3 = Color3.new(1, 1, 1) }) end)
 				b.MouseButton1Down:Connect(function() tw(sc, 0.08, { Scale = 0.82 }) end)
-				b.MouseButton1Up:Connect(function() tw(sc, 0.12, { Scale = over and 1.2 or 1 }) end)
+				b.MouseButton1Up:Connect(function() tw(sc, 0.12, { Scale = over and 1.1 or 1 }) end)
 			end
 		end
 
