@@ -1149,7 +1149,7 @@ function Library:CreateWindow(o)
 				end
 				local function round(o, r) make("UICorner", o, { CornerRadius = r }) end
 				local function loop(o, t, props, reverse)
-					TS:Create(o, TweenInfo.new(t, reverse and Enum.EasingStyle.Sine or Enum.EasingStyle.Linear, Enum.EasingDirection.InOut, -1, reverse), props):Play()
+					TS:Create(o, TweenInfo.new(t, reverse and Enum.EasingStyle.Sine or Enum.EasingStyle.Linear, Enum.EasingDirection.InOut, -1, reverse == true), props):Play()
 				end
 				local white, black, mid = Color3.new(1, 1, 1), Color3.new(0, 0, 0), Vector2.new(0.5, 0.5)
 				-- N = left bar, diagonal, right bar: x, y, width, height, rotation (in an 80x90 box)
@@ -1242,7 +1242,7 @@ function Library:CreateWindow(o)
 						Size = UDim2.fromOffset(4, d[4] * 0.3), Rotation = d[5], BorderSizePixel = 0, BackgroundColor3 = white })
 				end
 				loop(spin, 1.1, { Rotation = 360 })
-				task.wait(100) -- loading time
+				task.wait(300) -- loading time
 
 				-- snap: the menu appears underneath while the backdrop and the N blow away as dust
 				local origin, size = back.AbsolutePosition, back.AbsoluteSize
