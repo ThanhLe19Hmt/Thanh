@@ -1242,7 +1242,7 @@ function Library:CreateWindow(o)
 						Size = UDim2.fromOffset(4, d[4] * 0.3), Rotation = d[5], BorderSizePixel = 0, BackgroundColor3 = white })
 				end
 				loop(spin, 1.1, { Rotation = 360 })
-				task.wait(300) -- loading time
+				task.wait(5.0) -- loading time
 
 				-- snap: the menu appears underneath while the backdrop and the N blow away as dust
 				local origin, size = back.AbsolutePosition, back.AbsoluteSize
