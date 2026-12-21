@@ -1136,6 +1136,8 @@ function Library:CreateWindow(o)
 				local plr = game:GetService("Players").LocalPlayer
 				local intro = Instance.new("ScreenGui")
 				intro.Name, intro.ResetOnSpawn, intro.DisplayOrder = "NeoIntro", false, 1000
+				intro.IgnoreGuiInset = true -- also cover the top bar
+				pcall(function() intro.ScreenInsets = Enum.ScreenInsets.None end) -- and phone notches
 				intro.Parent = guiParent()
 
 				local function make(class, parent, props)
@@ -1147,14 +1149,14 @@ function Library:CreateWindow(o)
 				local function round(o, r) make("UICorner", o, { CornerRadius = r }) end
 				local white, black, mid = Color3.new(1, 1, 1), Color3.new(0, 0, 0), Vector2.new(0.5, 0.5)
 
-				local card = make("Frame", intro, { AnchorPoint = mid, Position = UDim2.fromScale(0.5, 0.5),
-					Size = UDim2.fromOffset(280, 250), BackgroundColor3 = black, BackgroundTransparency = 1 })
-				round(card, UDim.new(0, 16))
-				local edge = make("UIStroke", card, { Color = white, Transparency = 1 })
+				-- full-screen backdrop (Active = blocks taps on the game while loading)
+				local back = make("Frame", intro, { Size = UDim2.fromScale(1, 1), BorderSizePixel = 0, Active = true,
+					BackgroundColor3 = black, BackgroundTransparency = 1 })
+				local card = make("Frame", back, { AnchorPoint = mid, Position = UDim2.fromScale(0.5, 0.5),
+					Size = UDim2.fromOffset(280, 250), BackgroundTransparency = 1 })
 				local cardScale = make("UIScale", card, { Scale = 0.9 })
-				tw(card, 0.35, { BackgroundTransparency = 0.12 })
-				tw(edge, 0.35, { Transparency = 0.8 })
-				tw(cardScale, 0.35, { Scale = 1 })
+				tw(back, 0.5, { BackgroundTransparency = 0.08 })
+				tw(cardScale, 0.5, { Scale = 1 })
 
 				local logo = make("Frame", card, { AnchorPoint = mid, Position = UDim2.new(0.5, 0, 0, 70),
 					Size = UDim2.fromOffset(80, 90), BackgroundTransparency = 1 })
@@ -1170,10 +1172,10 @@ function Library:CreateWindow(o)
 				bar(8, 45, 14, 90, 0, -60, 0) -- left
 				bar(40, 45, 14, 98, -36, 0, -60) -- diagonal (top left -> bottom right)
 				bar(72, 45, 14, 90, 0, 60, 0) -- right
-				task.wait(0.25)
+				task.wait(0.6)
 				for _, p in ipairs(parts) do
-					tw(p.f, 0.45, { Position = p.to, BackgroundTransparency = 0 })
-					task.wait(0.3)
+					tw(p.f, 0.7, { Position = p.to, BackgroundTransparency = 0 })
+					task.wait(0.55)
 				end
 
 				local avatar = make("ImageLabel", card, { AnchorPoint = mid, Position = UDim2.new(0.5, 0, 0, 158),
@@ -1186,16 +1188,15 @@ function Library:CreateWindow(o)
 					Text = "Chào mừng " .. plr.DisplayName .. "\nđã đến với NeoHub" })
 				tw(avatar, 0.4, { ImageTransparency = 0 })
 				tw(label, 0.4, { TextTransparency = 0 })
-				task.wait(1.8)
+				task.wait(3.5) -- how long the welcome stays
 
 				-- everything fades, the N shrinks away
 				tw(avatar, 0.3, { ImageTransparency = 1, BackgroundTransparency = 1 })
 				tw(label, 0.3, { TextTransparency = 1 })
-				tw(card, 0.4, { BackgroundTransparency = 1 })
-				tw(edge, 0.4, { Transparency = 1 })
-				tw(logoScale, 0.45, { Scale = 0 })
-				for _, p in ipairs(parts) do tw(p.f, 0.45, { BackgroundTransparency = 1 }) end
-				task.wait(0.5)
+				tw(back, 0.6, { BackgroundTransparency = 1 })
+				tw(logoScale, 0.6, { Scale = 0 })
+				for _, p in ipairs(parts) do tw(p.f, 0.6, { BackgroundTransparency = 1 }) end
+				task.wait(0.65)
 				intro:Destroy()
 			end)
 			if not ok then
