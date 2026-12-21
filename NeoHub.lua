@@ -18,7 +18,7 @@ rep('Size = UDim2.new(1, 0, 0, 28),\n\t\tBackgroundTransparency = 1,\n\t\tName =
 rep('})MakeDrag(MainFrame)', '})') -- fixed menu, dragging disabled
 rep('CreateTween({Instance, "Position", Position, 0.35})', 'do local o = DragTw[Instance]; if o then o:Cancel() end; DragTw[Instance] = CreateTween({Instance, "Position", Position, 0.12}) end') -- slight 0.12s drag smoothing; the old tween is cancelled so it never jitters
 rep('CreateTween({MainFrame, "Size", SaveSize, 0.25, true})', 'if DragTw[MainFrame] then DragTw[MainFrame]:Cancel() end; MainFrame.Size = SaveSize; MainFrame.Position = UDim2.new(0.5, -SaveSize.X.Offset / 2, 0.5, -SaveSize.Y.Offset / 2)') -- open menu: appears instantly at screen center
-rep('CreateTween({MainFrame, "Size", UDim2.fromOffset(MainFrame.Size.X.Offset, 28), 0.25, true})', 'if DragTw[MainFrame] then DragTw[MainFrame]:Cancel() end; MainFrame.Size = UDim2.fromOffset(200, 38); MainFrame.Position = UDim2.new(0.5, -100, 0, 10)') -- minimize instantly
+rep('CreateTween({MainFrame, "Size", UDim2.fromOffset(MainFrame.Size.X.Offset, 28), 0.25, true})', 'if DragTw[MainFrame] then DragTw[MainFrame]:Cancel() end; MainFrame.Size = UDim2.fromOffset(184, 38); MainFrame.Position = UDim2.new(0.5, -92, 0, 10)') -- minimize instantly
 rep('return UDim2.fromOffset(152, ScrollSize)', 'return UDim2.fromOffset(152, ScrollSize + 26)') -- room for the dropdown search box
 -- multi dropdown limit: block the extra pick before it is selected
 rep('Option.Stats = not Option.Stats', 'if not Option.Stats and Configs.MaxSelect then local n = 0; for _, v in pairs(Selected) do if v then n = n + 1 end end; if n >= Configs.MaxSelect then if Configs.OnMax then Configs.OnMax() end return end end; Option.Stats = not Option.Stats')
@@ -869,7 +869,7 @@ function Library:CreateWindow(o)
 	o = o or {}
 
 	print("[LOAD] " .. os.clock() .. " creating window"); local ACCENT = Color3.fromRGB(215, 215, 215) -- deep blue accent (change here if you like)
-	local TOPH, MINIW = 38, 200 -- title bar height, width when minimized
+	local TOPH, MINIW = 38, 184 -- title bar height, width when minimized
 	do
 		local T = redz.Themes.Darker
 		T["Color Hub 1"] = ColorSequence.new({
@@ -1058,25 +1058,45 @@ function Library:CreateWindow(o)
 		end
 		window.Minimize = function() Win.ToggleMenu() end -- the hotkey calls window:Minimize()
 
-		-- minimized pill: icon, name, divider, + and x
-		local miniName = Instance.new("TextLabel")
-		miniName.Name, miniName.BackgroundTransparency, miniName.Text = "MiniName", 1, "Neo Hub"
-		miniName.Font, miniName.TextSize, miniName.TextColor3 = Enum.Font.GothamBold, 13, Color3.new(1, 1, 1)
-		miniName.TextXAlignment = Enum.TextXAlignment.Left
-		miniName.Position, miniName.Size = UDim2.fromOffset(40, 0), UDim2.new(0, 90, 1, 0)
-		miniName.Parent = topBar
-		local divider = Instance.new("Frame")
-		divider.Name, divider.BorderSizePixel = "MiniDivider", 0
-		divider.BackgroundColor3, divider.BackgroundTransparency = Color3.new(1, 1, 1), 0.8
-		divider.AnchorPoint, divider.Position, divider.Size = Vector2.new(0, 0.5), UDim2.new(0, 134, 0.5, 0), UDim2.fromOffset(1, 18)
-		divider.Parent = topBar
+		-- minimized card: icon | name + play time | round buttons
+		local function miniText(name, y, h, font, size, color)
+			local l = Instance.new("TextLabel")
+			l.Name, l.BackgroundTransparency, l.TextXAlignment = name, 1, Enum.TextXAlignment.Left
+			l.Font, l.TextSize, l.TextColor3 = font, size, color
+			l.Position, l.Size = UDim2.fromOffset(42, y), UDim2.fromOffset(84, h)
+			l.Parent = topBar
+			return l
+		end
+		local miniName = miniText("MiniName", 6, 14, Enum.Font.GothamBold, 12, Color3.new(1, 1, 1))
+		miniName.Text = "Neo Hub"
+		local miniSub = miniText("MiniSub", 20, 12, Enum.Font.GothamMedium, 9, Color3.fromRGB(140, 140, 140))
+		miniSub.Text = "00:00:00"
+		local chips = {} -- soft circle behind + and x
+		for _, bname in ipairs({ "Close", "Minimize" }) do
+			local btn = main:FindFirstChild(bname, true)
+			if btn then
+				local chip = Instance.new("Frame")
+				chip.Name, chip.BorderSizePixel = "Chip", 0
+				chip.BackgroundColor3, chip.BackgroundTransparency = Color3.new(1, 1, 1), 0.92
+				chip.AnchorPoint, chip.Position, chip.Size = Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.5), UDim2.fromOffset(22, 22)
+				Instance.new("UICorner", chip).CornerRadius = UDim.new(1, 0)
+				chip.Parent = btn
+				table.insert(chips, chip)
+			end
+		end
 		local hubCorner = main:FindFirstChildOfClass("UICorner") or Instance.new("UICorner", main)
 		local fullRadius = hubCorner.CornerRadius
+		local iconCorner = icon:FindFirstChildOfClass("UICorner")
 		local function miniStyle(mini)
-			miniName.Visible, divider.Visible = mini, mini
+			miniName.Visible, miniSub.Visible = mini, mini
+			for _, chip in ipairs(chips) do chip.Visible = mini end
 			info.Visible, line.Visible = not mini, not mini
-			hubCorner.CornerRadius = mini and UDim.new(1, 0) or fullRadius
-			main.BackgroundTransparency = mini and 0.15 or BG_ALPHA
+			hubCorner.CornerRadius = mini and UDim.new(0, 12) or fullRadius
+			iconCorner.CornerRadius = mini and UDim.new(0, 8) or UDim.new(1, 0)
+			icon.Position = UDim2.new(0, mini and 7 or 5, 0.5, 0)
+			iconStroke.Transparency = mini and 0.85 or 0.6
+			frameStroke.Transparency = mini and 0.86 or 0.8
+			main.BackgroundTransparency = mini and 0.08 or BG_ALPHA
 		end
 		miniStyle(main.Size.Y.Offset <= TOPH)
 
@@ -1106,10 +1126,10 @@ function Library:CreateWindow(o)
 		-- minimized bar: grows a little on hover, squeezes on press; the + / x buttons react too
 		local function settleMini()
 			if main.Size.Y.Offset > TOPH then return end
-			local target = (pressing and not dragging) and 0.96 or ((hovering or dragging) and 1.03 or MINI_SCALE)
+			local target = (pressing and not dragging) and 0.96 or ((hovering or dragging) and 1.02 or MINI_SCALE)
 			restScale = target
 			animate(uiScale.Scale, target, pressing and 0.08 or 0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-			tw(frameStroke, 0.16, { Transparency = (hovering or pressing) and 0.45 or 0.8 })
+			tw(frameStroke, 0.16, { Transparency = (hovering or pressing) and 0.65 or 0.86 })
 		end
 		local function isPress(i) return i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch end
 		-- drag the minimized bar: follows the cursor 1:1 (no tween), clamped to the screen
@@ -1186,7 +1206,7 @@ function Library:CreateWindow(o)
 			while clock.Parent and gui.Parent do
 				local t = math.floor(os.clock() - start)
 				if main.Size.Y.Offset <= TOPH then
-					clock.Text = string.format("%02d:%02d:%02d", math.floor(t / 3600), math.floor(t / 60) % 60, t % 60)
+					miniSub.Text = string.format("%02d:%02d:%02d", math.floor(t / 3600), math.floor(t / 60) % 60, t % 60)
 				else
 					clock.Text = string.format("%02d:%02d:%02d | %d FPS", math.floor(t / 3600), math.floor(t / 60) % 60, t % 60, frames)
 				end
