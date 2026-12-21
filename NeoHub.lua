@@ -1129,15 +1129,16 @@ function Library:CreateWindow(o)
 			end
 		end
 
-		-- welcome screen: the letter N assembles, shrinks away, then the menu opens
+		-- welcome screen: black backdrop, glowing N, shimmer title, spinner, then everything turns to dust
 		main.Visible = false
 		task.spawn(function()
-			local ok = pcall(function()
-				local plr = game:GetService("Players").LocalPlayer
+			local ok, err = pcall(function()
+				local TS = game:GetService("TweenService")
 				local intro = Instance.new("ScreenGui")
 				intro.Name, intro.ResetOnSpawn, intro.DisplayOrder = "NeoIntro", false, 1000
-				intro.IgnoreGuiInset = true -- also cover the top bar
-				pcall(function() intro.ScreenInsets = Enum.ScreenInsets.None end) -- and phone notches
+				intro.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+				intro.IgnoreGuiInset = true
+				pcall(function() intro.ScreenInsets = Enum.ScreenInsets.None end)
 				intro.Parent = guiParent()
 
 				local function make(class, parent, props)
@@ -1147,64 +1148,145 @@ function Library:CreateWindow(o)
 					return o
 				end
 				local function round(o, r) make("UICorner", o, { CornerRadius = r }) end
+				local function loop(o, t, props, reverse)
+					TS:Create(o, TweenInfo.new(t, reverse and Enum.EasingStyle.Sine or Enum.EasingStyle.Linear, Enum.EasingDirection.InOut, -1, reverse), props):Play()
+				end
 				local white, black, mid = Color3.new(1, 1, 1), Color3.new(0, 0, 0), Vector2.new(0.5, 0.5)
+				-- N = left bar, diagonal, right bar: x, y, width, height, rotation (in an 80x90 box)
+				local SHAPE = { { 8, 45, 14, 90, 0, -60, 0 }, { 40, 45, 14, 98, -36, 0, -60 }, { 72, 45, 14, 90, 0, 60, 0 } }
 
-				-- full-screen backdrop (Active = blocks taps on the game while loading)
 				local back = make("Frame", intro, { Size = UDim2.fromScale(1, 1), BorderSizePixel = 0, Active = true,
 					BackgroundColor3 = black, BackgroundTransparency = 1 })
+				tw(back, 0.5, { BackgroundTransparency = 0 })
 				local card = make("Frame", back, { AnchorPoint = mid, Position = UDim2.fromScale(0.5, 0.5),
-					Size = UDim2.fromOffset(280, 250), BackgroundTransparency = 1 })
-				local cardScale = make("UIScale", card, { Scale = 0.9 })
-				tw(back, 0.5, { BackgroundTransparency = 0.08 })
-				tw(cardScale, 0.5, { Scale = 1 })
-
-				local logo = make("Frame", card, { AnchorPoint = mid, Position = UDim2.new(0.5, 0, 0, 70),
+					Size = UDim2.fromOffset(300, 260), BackgroundTransparency = 1 })
+				local logo = make("Frame", card, { AnchorPoint = mid, Position = UDim2.new(0.5, 0, 0, 75),
 					Size = UDim2.fromOffset(80, 90), BackgroundTransparency = 1 })
-				local logoScale = make("UIScale", logo, {})
-				local parts = {}
-				local function bar(x, y, w, h, rot, fromX, fromY)
-					local f = make("Frame", logo, { AnchorPoint = mid, Position = UDim2.fromOffset(x + fromX, y + fromY),
-						Size = UDim2.fromOffset(w, h), Rotation = rot, BorderSizePixel = 0,
+
+				local bars = {}
+				for i, d in ipairs(SHAPE) do
+					bars[i] = make("Frame", logo, { AnchorPoint = mid, Position = UDim2.fromOffset(d[1] + d[6], d[2] + d[7]),
+						Size = UDim2.fromOffset(d[3], d[4]), Rotation = d[5], BorderSizePixel = 0, ZIndex = 2,
 						BackgroundColor3 = white, BackgroundTransparency = 1 })
-					round(f, UDim.new(0, 4))
-					parts[#parts + 1] = { f = f, to = UDim2.fromOffset(x, y) }
+					round(bars[i], UDim.new(0, 4))
 				end
-				bar(8, 45, 14, 90, 0, -60, 0) -- left
-				bar(40, 45, 14, 98, -36, 0, -60) -- diagonal (top left -> bottom right)
-				bar(72, 45, 14, 90, 0, 60, 0) -- right
 				task.wait(0.6)
-				for _, p in ipairs(parts) do
-					tw(p.f, 0.7, { Position = p.to, BackgroundTransparency = 0 })
+				for i, d in ipairs(SHAPE) do
+					tw(bars[i], 0.7, { Position = UDim2.fromOffset(d[1], d[2]), BackgroundTransparency = 0 })
 					task.wait(0.55)
 				end
+				task.wait(0.2)
 
-				local avatar = make("ImageLabel", card, { AnchorPoint = mid, Position = UDim2.new(0.5, 0, 0, 158),
-					Size = UDim2.fromOffset(46, 46), BackgroundColor3 = Color3.fromRGB(30, 30, 30), ImageTransparency = 1,
-					Image = "rbxthumb://type=AvatarHeadShot&id=" .. plr.UserId .. "&w=150&h=150" })
-				round(avatar, UDim.new(1, 0))
-				local label = make("TextLabel", card, { Position = UDim2.fromOffset(12, 190), Size = UDim2.new(1, -24, 0, 48),
-					BackgroundTransparency = 1, Font = Enum.Font.GothamMedium, TextSize = 14, TextColor3 = white,
-					TextTransparency = 1, TextWrapped = true,
-					Text = "Chào mừng " .. plr.DisplayName .. "\nđã đến với NeoHub" })
-				tw(avatar, 0.4, { ImageTransparency = 0 })
-				tw(label, 0.4, { TextTransparency = 0 })
-				task.wait(10) -- how long the welcome stays
+				-- aura: soft layers around each bar that breathe, plus sparks rising from the letter
+				local glows = {}
+				for _, d in ipairs(SHAPE) do
+					for k = 1, 4 do
+						local g = make("Frame", logo, { AnchorPoint = mid, Position = UDim2.fromOffset(d[1], d[2]),
+							Size = UDim2.fromOffset(d[3], d[4]), Rotation = d[5], BorderSizePixel = 0,
+							BackgroundColor3 = white, BackgroundTransparency = 1 })
+						round(g, UDim.new(0, 4 + k * 4))
+						glows[#glows + 1] = g
+						tw(g, 0.5, { Size = UDim2.fromOffset(d[3] + k * 7, d[4] + k * 7), BackgroundTransparency = 0.8 + k * 0.04 })
+						task.delay(0.55, function()
+							if g.Parent then loop(g, 0.9, { Size = UDim2.fromOffset(d[3] + k * 11, d[4] + k * 11) }, true) end
+						end)
+					end
+				end
+				for i = 1, 18 do
+					local x = math.random(-5, 85)
+					local spark = make("Frame", logo, { AnchorPoint = mid, Position = UDim2.fromOffset(x, math.random(40, 95)),
+						Size = UDim2.fromOffset(3, 3), BorderSizePixel = 0, BackgroundColor3 = white, BackgroundTransparency = 0.2 })
+					round(spark, UDim.new(1, 0))
+					glows[#glows + 1] = spark
+					TS:Create(spark, TweenInfo.new(1 + math.random(), Enum.EasingStyle.Sine, Enum.EasingDirection.Out, -1, false, i * 0.08),
+						{ Position = UDim2.fromOffset(x + math.random(-12, 12), math.random(-30, 5)), BackgroundTransparency = 1 }):Play()
+				end
 
-				-- everything fades, the N shrinks away
-				tw(avatar, 0.3, { ImageTransparency = 1, BackgroundTransparency = 1 })
-				tw(label, 0.3, { TextTransparency = 1 })
-				tw(back, 0.6, { BackgroundTransparency = 1 })
-				tw(logoScale, 0.6, { Scale = 0 })
-				for _, p in ipairs(parts) do tw(p.f, 0.6, { BackgroundTransparency = 1 }) end
-				task.wait(0.65)
+				-- title: a "|" sweeps left and right, letters behind it turn black (white outline keeps them readable)
+				local row = make("Frame", card, { AnchorPoint = mid, Position = UDim2.new(0.5, 0, 0, 170),
+					Size = UDim2.fromOffset(0, 30), AutomaticSize = Enum.AutomaticSize.X, BackgroundTransparency = 1 })
+				make("UIListLayout", row, { FillDirection = Enum.FillDirection.Horizontal, SortOrder = Enum.SortOrder.LayoutOrder })
+				local letters, title = {}, "Welcome to NeoHub"
+				for i = 1, #title do
+					local ch = title:sub(i, i)
+					local l = make("TextLabel", row, { LayoutOrder = i, Text = ch, Font = Enum.Font.GothamBold, TextSize = 24,
+						TextColor3 = white, TextTransparency = 1, BackgroundTransparency = 1,
+						Size = UDim2.fromOffset(ch == " " and 8 or 0, 30),
+						AutomaticSize = ch == " " and Enum.AutomaticSize.None or Enum.AutomaticSize.X })
+					local st = make("UIStroke", l, { Color = white, Thickness = 0.8, Transparency = 1 })
+					letters[i] = { l = l, st = st }
+					tw(l, 0.5, { TextTransparency = 0 })
+					tw(st, 0.5, { Transparency = 0.45 })
+				end
+				local cursor = make("Frame", card, { AnchorPoint = mid, Size = UDim2.fromOffset(3, 32), BorderSizePixel = 0,
+					BackgroundColor3 = white })
+				task.spawn(function()
+					local start = os.clock()
+					while intro.Parent and row.Parent do
+						local width = row.AbsoluteSize.X
+						local p = (1 - math.cos((os.clock() - start) * 2.2)) / 2 -- 0 -> 1 -> 0
+						cursor.Position = UDim2.new(0.5, (p - 0.5) * width, 0, 170)
+						local x = row.AbsolutePosition.X + p * width
+						for _, it in ipairs(letters) do
+							it.l.TextColor3 = (it.l.AbsolutePosition.X + it.l.AbsoluteSize.X / 2 < x) and black or white
+						end
+						task.wait()
+					end
+				end)
+
+				-- loading spinner: a mini N going round
+				local spin = make("Frame", card, { AnchorPoint = mid, Position = UDim2.new(0.5, 0, 0, 225),
+					Size = UDim2.fromOffset(24, 27), BackgroundTransparency = 1 })
+				for _, d in ipairs(SHAPE) do
+					make("Frame", spin, { AnchorPoint = mid, Position = UDim2.fromOffset(d[1] * 0.3, d[2] * 0.3),
+						Size = UDim2.fromOffset(4, d[4] * 0.3), Rotation = d[5], BorderSizePixel = 0, BackgroundColor3 = white })
+				end
+				loop(spin, 1.1, { Rotation = 360 })
+				task.wait(3.5) -- loading time
+
+				-- snap: the menu appears underneath while the backdrop and the N blow away as dust
+				local origin, size = back.AbsolutePosition, back.AbsoluteSize
+				local logoAt = logo.AbsolutePosition - origin
+				local function dust(frame, delay)
+					local info = TweenInfo.new(0.7 + math.random() * 0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.In, 0, false, delay)
+					TS:Create(frame, info, { BackgroundTransparency = 1, Size = UDim2.fromOffset(1, 1), Rotation = math.random(-180, 180),
+						Position = frame.Position + UDim2.fromOffset(math.random(30, 160), -math.random(20, 140)) }):Play()
+				end
+				local COLS, ROWS = 24, 14
+				local w, h = size.X / COLS, size.Y / ROWS
+				for c = 0, COLS - 1 do
+					for r = 0, ROWS - 1 do
+						local tile = make("Frame", back, { AnchorPoint = mid, Position = UDim2.fromOffset((c + 0.5) * w, (r + 0.5) * h),
+							Size = UDim2.fromOffset(math.ceil(w) + 1, math.ceil(h) + 1), BorderSizePixel = 0, BackgroundColor3 = black })
+						dust(tile, (COLS - 1 - c) / COLS * 1.3 + math.random() * 0.35) -- right side goes first
+					end
+				end
+				for _, d in ipairs(SHAPE) do
+					local a = math.rad(d[5])
+					for u = -1, 1 do
+						for v = -7, 7 do
+							local du, dv = u * d[3] / 3, v * d[4] / 15
+							local grain = make("Frame", back, { AnchorPoint = mid, BorderSizePixel = 0, BackgroundColor3 = white, ZIndex = 3,
+								Size = UDim2.fromOffset(6, 7), Rotation = d[5],
+								Position = UDim2.fromOffset(logoAt.X + d[1] + du * math.cos(a) - dv * math.sin(a),
+									logoAt.Y + d[2] + du * math.sin(a) + dv * math.cos(a)) })
+							dust(grain, 0.2 + (7 - v) / 14 * 0.3 + math.random() * 0.6)
+						end
+					end
+				end
+				back.BackgroundTransparency = 1
+				card:Destroy()
+				main.Visible = true
+				animate(0.9, 1, 0.5, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+				task.wait(3)
 				intro:Destroy()
 			end)
 			if not ok then
+				warn("[NeoHub] intro: " .. tostring(err))
 				local g = guiParent():FindFirstChild("NeoIntro")
 				if g then g:Destroy() end
+				main.Visible = true
 			end
-			main.Visible = true
-			animate(0.9, 1, 0.3, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 		end)
 
 		-- FPS + play time
