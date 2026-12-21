@@ -1188,7 +1188,7 @@ function Library:CreateWindow(o)
 					Text = "Chào mừng " .. plr.DisplayName .. "\nđã đến với NeoHub" })
 				tw(avatar, 0.4, { ImageTransparency = 0 })
 				tw(label, 0.4, { TextTransparency = 0 })
-				task.wait(3.5) -- how long the welcome stays
+				task.wait(10) -- how long the welcome stays
 
 				-- everything fades, the N shrinks away
 				tw(avatar, 0.3, { ImageTransparency = 1, BackgroundTransparency = 1 })
