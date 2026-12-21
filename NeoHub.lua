@@ -908,6 +908,46 @@ function Library:CreateWindow(o)
 		Win.MainFrame.DescendantAdded:Connect(function(o) task.defer(glass, o) end)
 	end
 
+	-- menu background: black with a glowing N (can be switched off, the choice is saved)
+	if Win.MainFrame then
+		local BG_FILE = "MarvenRiz_Background.txt"
+		local bg = Instance.new("Frame")
+		bg.Name, bg.BackgroundTransparency, bg.ZIndex = "NeoBg", 1, 0
+		bg.Size = UDim2.fromScale(1, 1)
+		local logo = Instance.new("Frame", bg)
+		logo.BackgroundTransparency, logo.AnchorPoint = 1, Vector2.new(0.5, 0.5)
+		logo.Position, logo.Size = UDim2.fromScale(0.5, 0.55), UDim2.fromOffset(160, 180)
+		for _, d in ipairs({ { 16, 90, 26, 180, 0 }, { 80, 90, 26, 196, -36 }, { 144, 90, 26, 180, 0 } }) do
+			for k = 3, 0, -1 do -- 3..1 = glow layers, 0 = the letter itself
+				local f = Instance.new("Frame", logo)
+				f.AnchorPoint, f.Position = Vector2.new(0.5, 0.5), UDim2.fromOffset(d[1], d[2])
+				f.Size, f.Rotation = UDim2.fromOffset(d[3] + k * 10, d[4] + k * 10), d[5]
+				f.BorderSizePixel, f.BackgroundColor3 = 0, Color3.new(1, 1, 1)
+				f.BackgroundTransparency = k == 0 and 0.78 or 0.92 + k * 0.02
+				Instance.new("UICorner", f).CornerRadius = UDim.new(0, 6 + k * 5)
+				if k > 0 then
+					TweenService:Create(f, TweenInfo.new(1.8, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
+						{ BackgroundTransparency = 0.96 + k * 0.01 }):Play()
+				end
+			end
+		end
+		bg.Parent = Win.MainFrame
+		local enabled = true
+		pcall(function() if isfile and isfile(BG_FILE) then enabled = readfile(BG_FILE) ~= "off" end end)
+		local function apply()
+			bg.Visible = enabled
+			Win.MainFrame.BackgroundColor3 = enabled and Color3.new(0, 0, 0) or Win.MainFrame.BackgroundColor3
+			Win.MainFrame.BackgroundTransparency = enabled and 0 or BG_ALPHA
+		end
+		Win.GetBackground = function() return enabled end
+		Win.SetBackground = function(v)
+			enabled = v and true or false
+			if writefile then pcall(writefile, BG_FILE, enabled and "on" or "off") end
+			apply()
+		end
+		apply()
+	end
+
 	-- title bar: round icon, status dot, play time + FPS
 	local topBar = Win.MainFrame and Win.MainFrame:FindFirstChild("Top Bar", true)
 	if topBar then
@@ -1220,29 +1260,55 @@ function Library:CreateWindow(o)
 				end
 				local cursor = make("Frame", card, { AnchorPoint = mid, Size = UDim2.fromOffset(3, 32), BorderSizePixel = 0,
 					BackgroundColor3 = white })
+				cursor.BackgroundTransparency = 1
 				task.spawn(function()
-					local start = os.clock()
+					local SWEEP, PAUSE = 1.4, 1.2 -- seconds for one pass / rest between passes
+					local forward = true
+					task.wait(0.3)
 					while intro.Parent and row.Parent do
-						local width = row.AbsoluteSize.X
-						local p = (1 - math.cos((os.clock() - start) * 2.2)) / 2 -- 0 -> 1 -> 0
-						cursor.Position = UDim2.new(0.5, (p - 0.5) * width, 0, 170)
-						local x = row.AbsolutePosition.X + p * width
-						for _, it in ipairs(letters) do
-							it.l.TextColor3 = (it.l.AbsolutePosition.X + it.l.AbsoluteSize.X / 2 < x) and black or white
+						local start = os.clock()
+						repeat
+							if not row.Parent then return end
+							local k = math.min((os.clock() - start) / SWEEP, 1)
+							local p = TS:GetValue(k, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
+							if not forward then p = 1 - p end
+							local width = row.AbsoluteSize.X
+							cursor.Position = UDim2.new(0.5, (p - 0.5) * width, 0, 170)
+							cursor.BackgroundTransparency = 1 - math.min(1, math.sin(k * math.pi) * 3) -- fade in / out
+							local x = row.AbsolutePosition.X + (p * 1.2 - 0.1) * width
+							for _, it in ipairs(letters) do
+								local center = it.l.AbsolutePosition.X + it.l.AbsoluteSize.X / 2
+								it.l.TextColor3 = white:Lerp(black, math.clamp((x - center) / 24 + 0.5, 0, 1))
+							end
+							task.wait()
+						until k >= 1
+						forward = not forward
+						task.wait(PAUSE)
+					end
+				end)
+
+				-- loading: a mini N gliding side to side, leaving afterimages
+				local spin = make("Frame", card, { AnchorPoint = mid, Position = UDim2.new(0.5, 0, 0, 225),
+					Size = UDim2.fromOffset(24, 27), BackgroundTransparency = 1 })
+				local ghosts = {}
+				for g = 5, 0, -1 do -- oldest first so the real N is drawn on top
+					local f = make("Frame", spin, { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 6 - g })
+					for _, d in ipairs(SHAPE) do
+						make("Frame", f, { AnchorPoint = mid, Position = UDim2.fromOffset(d[1] * 0.3, d[2] * 0.3),
+							Size = UDim2.fromOffset(4, d[4] * 0.3), Rotation = d[5], BorderSizePixel = 0, BackgroundColor3 = white,
+							BackgroundTransparency = g == 0 and 0 or 0.45 + g * 0.1 })
+					end
+					ghosts[#ghosts + 1] = { f = f, lag = g * 0.09 }
+				end
+				task.spawn(function()
+					while spin.Parent do
+						for _, it in ipairs(ghosts) do
+							it.f.Position = UDim2.fromOffset(math.sin((os.clock() - it.lag) * 3.2) * 45, 0)
 						end
 						task.wait()
 					end
 				end)
-
-				-- loading spinner: a mini N going round
-				local spin = make("Frame", card, { AnchorPoint = mid, Position = UDim2.new(0.5, 0, 0, 225),
-					Size = UDim2.fromOffset(24, 27), BackgroundTransparency = 1 })
-				for _, d in ipairs(SHAPE) do
-					make("Frame", spin, { AnchorPoint = mid, Position = UDim2.fromOffset(d[1] * 0.3, d[2] * 0.3),
-						Size = UDim2.fromOffset(4, d[4] * 0.3), Rotation = d[5], BorderSizePixel = 0, BackgroundColor3 = white })
-				end
-				loop(spin, 1.1, { Rotation = 360 })
-				task.wait(5.0) -- loading time
+				task.wait(4.5) -- loading time
 
 				-- snap: the menu appears underneath while the backdrop and the N blow away as dust
 				local origin, size = back.AbsolutePosition, back.AbsoluteSize
