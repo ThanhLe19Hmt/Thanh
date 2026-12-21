@@ -1129,6 +1129,83 @@ function Library:CreateWindow(o)
 			end
 		end
 
+		-- welcome screen: the letter N assembles, shrinks away, then the menu opens
+		main.Visible = false
+		task.spawn(function()
+			local ok = pcall(function()
+				local plr = game:GetService("Players").LocalPlayer
+				local intro = Instance.new("ScreenGui")
+				intro.Name, intro.ResetOnSpawn, intro.DisplayOrder = "NeoIntro", false, 1000
+				intro.Parent = guiParent()
+
+				local function make(class, parent, props)
+					local o = Instance.new(class)
+					for k, v in pairs(props) do o[k] = v end
+					o.Parent = parent
+					return o
+				end
+				local function round(o, r) make("UICorner", o, { CornerRadius = r }) end
+				local white, black, mid = Color3.new(1, 1, 1), Color3.new(0, 0, 0), Vector2.new(0.5, 0.5)
+
+				local card = make("Frame", intro, { AnchorPoint = mid, Position = UDim2.fromScale(0.5, 0.5),
+					Size = UDim2.fromOffset(280, 250), BackgroundColor3 = black, BackgroundTransparency = 1 })
+				round(card, UDim.new(0, 16))
+				local edge = make("UIStroke", card, { Color = white, Transparency = 1 })
+				local cardScale = make("UIScale", card, { Scale = 0.9 })
+				tw(card, 0.35, { BackgroundTransparency = 0.12 })
+				tw(edge, 0.35, { Transparency = 0.8 })
+				tw(cardScale, 0.35, { Scale = 1 })
+
+				local logo = make("Frame", card, { AnchorPoint = mid, Position = UDim2.new(0.5, 0, 0, 70),
+					Size = UDim2.fromOffset(80, 90), BackgroundTransparency = 1 })
+				local logoScale = make("UIScale", logo, {})
+				local parts = {}
+				local function bar(x, y, w, h, rot, fromX, fromY)
+					local f = make("Frame", logo, { AnchorPoint = mid, Position = UDim2.fromOffset(x + fromX, y + fromY),
+						Size = UDim2.fromOffset(w, h), Rotation = rot, BorderSizePixel = 0,
+						BackgroundColor3 = white, BackgroundTransparency = 1 })
+					round(f, UDim.new(0, 4))
+					parts[#parts + 1] = { f = f, to = UDim2.fromOffset(x, y) }
+				end
+				bar(8, 45, 14, 90, 0, -60, 0) -- left
+				bar(40, 45, 14, 98, -36, 0, -60) -- diagonal (top left -> bottom right)
+				bar(72, 45, 14, 90, 0, 60, 0) -- right
+				task.wait(0.25)
+				for _, p in ipairs(parts) do
+					tw(p.f, 0.45, { Position = p.to, BackgroundTransparency = 0 })
+					task.wait(0.3)
+				end
+
+				local avatar = make("ImageLabel", card, { AnchorPoint = mid, Position = UDim2.new(0.5, 0, 0, 158),
+					Size = UDim2.fromOffset(46, 46), BackgroundColor3 = Color3.fromRGB(30, 30, 30), ImageTransparency = 1,
+					Image = "rbxthumb://type=AvatarHeadShot&id=" .. plr.UserId .. "&w=150&h=150" })
+				round(avatar, UDim.new(1, 0))
+				local label = make("TextLabel", card, { Position = UDim2.fromOffset(12, 190), Size = UDim2.new(1, -24, 0, 48),
+					BackgroundTransparency = 1, Font = Enum.Font.GothamMedium, TextSize = 14, TextColor3 = white,
+					TextTransparency = 1, TextWrapped = true,
+					Text = "Chào mừng " .. plr.DisplayName .. "\nđã đến với NeoHub" })
+				tw(avatar, 0.4, { ImageTransparency = 0 })
+				tw(label, 0.4, { TextTransparency = 0 })
+				task.wait(1.8)
+
+				-- everything fades, the N shrinks away
+				tw(avatar, 0.3, { ImageTransparency = 1, BackgroundTransparency = 1 })
+				tw(label, 0.3, { TextTransparency = 1 })
+				tw(card, 0.4, { BackgroundTransparency = 1 })
+				tw(edge, 0.4, { Transparency = 1 })
+				tw(logoScale, 0.45, { Scale = 0 })
+				for _, p in ipairs(parts) do tw(p.f, 0.45, { BackgroundTransparency = 1 }) end
+				task.wait(0.5)
+				intro:Destroy()
+			end)
+			if not ok then
+				local g = guiParent():FindFirstChild("NeoIntro")
+				if g then g:Destroy() end
+			end
+			main.Visible = true
+			animate(0.9, 1, 0.3, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+		end)
+
 		-- FPS + play time
 		local frames = 0
 		local fpsConn = RunService.Heartbeat:Connect(function() frames = frames + 1 end)
