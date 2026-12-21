@@ -22,7 +22,7 @@ rep('CreateTween({MainFrame, "Size", UDim2.fromOffset(MainFrame.Size.X.Offset, 2
 rep('return UDim2.fromOffset(152, ScrollSize)', 'return UDim2.fromOffset(152, ScrollSize + 26)') -- room for the dropdown search box
 -- multi dropdown limit: block the extra pick before it is selected
 rep('Option.Stats = not Option.Stats', 'if not Option.Stats and Configs.MaxSelect then local n = 0; for _, v in pairs(Selected) do if v then n = n + 1 end end; if n >= Configs.MaxSelect then if Configs.OnMax then Configs.OnMax() end return end end; Option.Stats = not Option.Stats')
-rep('New.MouseEnter:Connect(function()\n\t\tNew.BackgroundTransparency = 0.4\n\tend)\n\tNew.MouseLeave:Connect(function()\n\t\tNew.BackgroundTransparency = 0\n\tend)', 'New.MouseEnter:Connect(function() TweenService:Create(New, TweenInfo.new(0.18, Enum.EasingStyle.Quad), {BackgroundTransparency = 0.45}):Play() end)\n\tNew.MouseLeave:Connect(function() TweenService:Create(New, TweenInfo.new(0.25, Enum.EasingStyle.Quad), {BackgroundTransparency = 0}):Play() end)') -- smooth hover
+rep('New.MouseEnter:Connect(function()\n\t\tNew.BackgroundTransparency = 0.4\n\tend)\n\tNew.MouseLeave:Connect(function()\n\t\tNew.BackgroundTransparency = 0\n\tend)', 'New.MouseEnter:Connect(function() TweenService:Create(New, TweenInfo.new(0.18, Enum.EasingStyle.Quad), {BackgroundTransparency = 0.65}):Play() end)\n\tNew.MouseLeave:Connect(function() TweenService:Create(New, TweenInfo.new(0.25, Enum.EasingStyle.Quad), {BackgroundTransparency = 0.4}):Play() end)') -- smooth hover
 rep('Font = Enum.Font.GothamBold,\n\t\t\t\tTextScaled = true,', 'Font = Enum.Font.GothamMedium,\n\t\t\t\tTextScaled = false, TextSize = 10, TextTruncate = "AtEnd",') -- dropdown value: normal size instead of huge scaled text
 source = source:gsub("Comnection", "Connection") -- fix typo in Redz SetTheme
 print("[LOAD] " .. os.clock() .. " loaded, running library"); local redz = loadstring(source)()
@@ -338,7 +338,7 @@ end
 local ColorPopup
 local function openColorPopup(title, color, onChange)
 	local UIS = game:GetService("UserInputService")
-	local accent = Win and Win.Accent or Color3.fromRGB(20, 85, 230)
+	local accent = Win and Win.Accent or Color3.fromRGB(215, 215, 215)
 	local h, sat, val = color:ToHSV()
 	local P = ColorPopup
 	if not P or not P.frame.Parent then
@@ -351,7 +351,7 @@ local function openColorPopup(title, color, onChange)
 
 		local f = Instance.new("Frame")
 		f.Name, f.Active, f.BorderSizePixel, f.ZIndex = "ColorPalette", true, 0, 100
-		f.BackgroundColor3 = Color3.fromRGB(10, 12, 18)
+		f.BackgroundColor3 = Color3.fromRGB(10, 10, 10)
 		f.AnchorPoint, f.Position, f.Size = Vector2.new(0.5, 0.5), UDim2.new(0.5, 0, 0.5, 0), UDim2.fromOffset(250, 216)
 		corner(f, 10); stroke(f, accent, 1.5)
 		f.Parent = gui
@@ -360,13 +360,13 @@ local function openColorPopup(title, color, onChange)
 		local t = Instance.new("TextLabel")
 		t.BackgroundTransparency, t.Position, t.Size = 1, UDim2.fromOffset(12, 6), UDim2.fromOffset(200, 22)
 		t.Font, t.TextSize, t.TextXAlignment = Enum.Font.GothamBold, 12, Enum.TextXAlignment.Left
-		t.TextColor3, t.Text = Color3.fromRGB(238, 242, 250), "Color"
+		t.TextColor3, t.Text = Color3.fromRGB(240, 240, 240), "Color"
 		t.Parent = f
 		P.title = t
 
 		local x = Instance.new("TextButton")
 		x.Text, x.Font, x.TextSize, x.AutoButtonColor = "X", Enum.Font.GothamBold, 12, false
-		x.TextColor3, x.BackgroundTransparency = Color3.fromRGB(150, 165, 195), 1
+		x.TextColor3, x.BackgroundTransparency = Color3.fromRGB(165, 165, 165), 1
 		x.AnchorPoint, x.Position, x.Size = Vector2.new(1, 0), UDim2.new(1, -6, 0, 6), UDim2.fromOffset(22, 22)
 		x.Parent = f
 		x.Activated:Connect(function() f.Visible = false end)
@@ -419,20 +419,20 @@ local function openColorPopup(title, color, onChange)
 		-- preview + hex + done
 		local prev = Instance.new("Frame")
 		prev.BorderSizePixel, prev.Position, prev.Size = 0, UDim2.fromOffset(12, 176), UDim2.fromOffset(40, 28)
-		corner(prev, 6); stroke(prev, Color3.fromRGB(60, 70, 90), 1)
+		corner(prev, 6); stroke(prev, Color3.fromRGB(75, 75, 75), 1)
 		prev.Parent = f
 		P.prev = prev
 		local hex = Instance.new("TextBox")
-		hex.BackgroundColor3, hex.BorderSizePixel = Color3.fromRGB(18, 22, 32), 0
+		hex.BackgroundColor3, hex.BorderSizePixel = Color3.fromRGB(20, 20, 20), 0
 		hex.Position, hex.Size = UDim2.fromOffset(60, 176), UDim2.fromOffset(108, 28)
-		hex.Font, hex.TextSize, hex.TextColor3 = Enum.Font.GothamMedium, 12, Color3.fromRGB(238, 242, 250)
+		hex.Font, hex.TextSize, hex.TextColor3 = Enum.Font.GothamMedium, 12, Color3.fromRGB(240, 240, 240)
 		hex.PlaceholderText, hex.ClearTextOnFocus = "#RRGGBB", false
 		corner(hex, 6)
 		hex.Parent = f
 		P.hex = hex
 		local done = Instance.new("TextButton")
 		done.Text, done.Font, done.TextSize, done.AutoButtonColor = "Done", Enum.Font.GothamBold, 12, false
-		done.TextColor3, done.BackgroundColor3, done.BorderSizePixel = Color3.new(1, 1, 1), accent, 0
+		done.TextColor3, done.BackgroundColor3, done.BorderSizePixel = Color3.new(0, 0, 0), accent, 0
 		done.Position, done.Size = UDim2.fromOffset(176, 176), UDim2.fromOffset(62, 28)
 		corner(done, 6)
 		done.Parent = f
@@ -512,8 +512,8 @@ end
 
 ---------------------------------------------------------------- style
 local STYLE = {
-	accent = Color3.fromRGB(20, 85, 230), accent2 = Color3.fromRGB(70, 150, 255),
-	cardBg = Color3.fromRGB(12, 16, 27), line = Color3.fromRGB(24, 40, 80),
+	accent = Color3.fromRGB(215, 215, 215), accent2 = Color3.fromRGB(255, 255, 255),
+	cardBg = Color3.fromRGB(14, 14, 14), line = Color3.fromRGB(65, 65, 65),
 }
 local function tw(o, t, props)
 	TweenService:Create(o, TweenInfo.new(t, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), props):Play()
@@ -739,7 +739,7 @@ local function newSection(tab, index, title)
 		swatch.AnchorPoint, swatch.Position, swatch.Size = Vector2.new(1, 0.5), UDim2.new(1, -34, 0.5, 0), UDim2.fromOffset(28, 16)
 		Instance.new("UICorner", swatch).CornerRadius = UDim.new(0, 4)
 		local st = Instance.new("UIStroke", swatch)
-		st.Color, st.Thickness = Color3.fromRGB(70, 80, 105), 1
+		st.Color, st.Thickness = Color3.fromRGB(85, 85, 85), 1
 		swatch.Parent = frame
 		refresh()
 		I18N.listeners[#I18N.listeners + 1] = refresh
@@ -868,20 +868,20 @@ end
 function Library:CreateWindow(o)
 	o = o or {}
 
-	print("[LOAD] " .. os.clock() .. " creating window"); local ACCENT = Color3.fromRGB(20, 85, 230) -- deep blue accent (change here if you like)
+	print("[LOAD] " .. os.clock() .. " creating window"); local ACCENT = Color3.fromRGB(215, 215, 215) -- deep blue accent (change here if you like)
 	local TOPH, MINIW = 38, 200 -- title bar height, width when minimized
 	do
 		local T = redz.Themes.Darker
 		T["Color Hub 1"] = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, Color3.fromRGB(4, 4, 6)),
-			ColorSequenceKeypoint.new(0.5, Color3.fromRGB(10, 13, 22)),
-			ColorSequenceKeypoint.new(1, Color3.fromRGB(4, 4, 6)),
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(0, 0, 0)),
+			ColorSequenceKeypoint.new(0.5, Color3.fromRGB(22, 22, 22)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(0, 0, 0)),
 		})
-		T["Color Hub 2"] = Color3.fromRGB(9, 11, 17)
-		T["Color Stroke"] = Color3.fromRGB(20, 34, 70)
+		T["Color Hub 2"] = Color3.fromRGB(14, 14, 14)
+		T["Color Stroke"] = Color3.fromRGB(60, 60, 60)
 		T["Color Theme"] = ACCENT
-		T["Color Text"] = Color3.fromRGB(238, 242, 250)
-		T["Color Dark Text"] = Color3.fromRGB(140, 155, 185)
+		T["Color Text"] = Color3.fromRGB(240, 240, 240)
+		T["Color Dark Text"] = Color3.fromRGB(150, 150, 150)
 	end
 	redz:SetTheme("Darker")
 	local window = redz:MakeWindow({
@@ -893,6 +893,20 @@ function Library:CreateWindow(o)
 	local gui = findRedzGui()
 	Win = { Redz = window, ConfigElements = {}, MainFrame = gui and gui:FindFirstChild("Hub") }
 	Win.Accent = ACCENT
+
+	-- transparent "glass" background (bigger number = more see-through)
+	local BG_ALPHA, CARD_ALPHA = 0.3, 0.4
+	if Win.MainFrame then
+		local cardColor = redz.Themes.Darker["Color Hub 2"]
+		local function glass(o)
+			if o:IsA("GuiObject") and o.BackgroundColor3 == cardColor and o.BackgroundTransparency < CARD_ALPHA then
+				o.BackgroundTransparency = CARD_ALPHA
+			end
+		end
+		Win.MainFrame.BackgroundTransparency = BG_ALPHA
+		for _, o in ipairs(Win.MainFrame:GetDescendants()) do glass(o) end
+		Win.MainFrame.DescendantAdded:Connect(function(o) task.defer(glass, o) end)
+	end
 
 	-- title bar: round icon, status dot, play time + FPS
 	local topBar = Win.MainFrame and Win.MainFrame:FindFirstChild("Top Bar", true)
@@ -928,7 +942,7 @@ function Library:CreateWindow(o)
 		local sg = Instance.new("UIGradient", frameStroke)
 		sg.Color = ColorSequence.new({
 			ColorSequenceKeypoint.new(0, ACCENT),
-			ColorSequenceKeypoint.new(0.5, Color3.fromRGB(8, 18, 45)),
+			ColorSequenceKeypoint.new(0.5, Color3.fromRGB(30, 30, 30)),
 			ColorSequenceKeypoint.new(1, ACCENT),
 		})
 		sg.Rotation = 45
@@ -968,7 +982,7 @@ function Library:CreateWindow(o)
 		clock.Name, clock.BackgroundTransparency, clock.LayoutOrder = "Clock", 1, 2
 		clock.AutomaticSize, clock.Size = Enum.AutomaticSize.X, UDim2.fromOffset(0, 16)
 		clock.Font, clock.TextSize = Enum.Font.GothamMedium, 10
-		clock.TextColor3 = Color3.fromRGB(190, 205, 235)
+		clock.TextColor3 = Color3.fromRGB(215, 215, 215)
 		clock.Text = "00:00:00 | 0 FPS"
 		clock.Parent = info
 
@@ -1176,8 +1190,8 @@ function Library:CreateWindow(o)
 		local b = Instance.new("TextBox")
 		b.Name, b.PlaceholderText, b.Text, b.ClearTextOnFocus = "SearchBox", hint, "", false
 		b.Font, b.TextSize = Enum.Font.GothamMedium, 10
-		b.TextColor3, b.PlaceholderColor3 = Color3.fromRGB(238, 242, 250), Color3.fromRGB(140, 155, 185)
-		b.BackgroundColor3, b.BorderSizePixel = Color3.fromRGB(16, 22, 38), 0
+		b.TextColor3, b.PlaceholderColor3 = Color3.fromRGB(240, 240, 240), Color3.fromRGB(150, 150, 150)
+		b.BackgroundColor3, b.BorderSizePixel = Color3.fromRGB(22, 22, 22), 0
 		Instance.new("UICorner", b).CornerRadius = UDim.new(0, 5)
 		b.Parent = parent
 		return b
@@ -1235,9 +1249,9 @@ function Library:CreateWindow(o)
 			count = count + 1
 			local r = Instance.new("TextButton")
 			r.Size, r.LayoutOrder = UDim2.new(1, 0, 0, 26), count
-			r.BackgroundColor3, r.BorderSizePixel = Color3.fromRGB(16, 22, 38), 0
+			r.BackgroundColor3, r.BorderSizePixel = Color3.fromRGB(22, 22, 22), 0
 			r.Font, r.TextSize = Enum.Font.GothamMedium, 10
-			r.TextColor3, r.TextXAlignment = Color3.fromRGB(238, 242, 250), Enum.TextXAlignment.Left
+			r.TextColor3, r.TextXAlignment = Color3.fromRGB(240, 240, 240), Enum.TextXAlignment.Left
 			r.TextTruncate, r.Text = Enum.TextTruncate.AtEnd, "  " .. text
 			Instance.new("UICorner", r).CornerRadius = UDim.new(0, 5)
 			r.Activated:Connect(function() open(tab, frame) end)
