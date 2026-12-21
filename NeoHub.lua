@@ -1287,7 +1287,7 @@ function Library:CreateWindow(o)
 					end
 				end)
 
-				-- loading: a mini N gliding side to side, leaving afterimages
+				-- loading: a mini N spins fast with afterimages, rests, spins again
 				local spin = make("Frame", card, { AnchorPoint = mid, Position = UDim2.new(0.5, 0, 0, 225),
 					Size = UDim2.fromOffset(24, 27), BackgroundTransparency = 1 })
 				local ghosts = {}
@@ -1298,12 +1298,14 @@ function Library:CreateWindow(o)
 							Size = UDim2.fromOffset(4, d[4] * 0.3), Rotation = d[5], BorderSizePixel = 0, BackgroundColor3 = white,
 							BackgroundTransparency = g == 0 and 0 or 0.45 + g * 0.1 })
 					end
-					ghosts[#ghosts + 1] = { f = f, lag = g * 0.09 }
+					ghosts[#ghosts + 1] = { f = f, lag = g * 0.035 }
 				end
 				task.spawn(function()
 					while spin.Parent do
 						for _, it in ipairs(ghosts) do
-							it.f.Position = UDim2.fromOffset(math.sin((os.clock() - it.lag) * 3.2) * 45, 0)
+							local SPIN, REST, TURNS = 0.55, 0.6, 1 -- seconds spinning / resting, turns per spin
+							local k = math.min(((os.clock() - it.lag) % (SPIN + REST)) / SPIN, 1)
+							it.f.Rotation = TS:GetValue(k, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut) * 360 * TURNS
 						end
 						task.wait()
 					end
