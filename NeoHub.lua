@@ -1058,143 +1058,74 @@ function Library:CreateWindow(o)
 		end
 		window.Minimize = function() Win.ToggleMenu() end -- the hotkey calls window:Minimize()
 
-		-- minimized card: icon | name + play time | round buttons
-		local function miniText(name, y, h, font, size, color)
-			local l = Instance.new("TextLabel")
-			l.Name, l.BackgroundTransparency, l.TextXAlignment = name, 1, Enum.TextXAlignment.Left
-			l.Font, l.TextSize, l.TextColor3 = font, size, color
-			l.Position, l.Size = UDim2.fromOffset(42, y), UDim2.fromOffset(84, h)
-			l.Parent = topBar
-			return l
-		end
-		local miniName = miniText("MiniName", 6, 14, Enum.Font.GothamBold, 12, Color3.new(1, 1, 1))
-		miniName.Text = "Neo Hub"
-		local miniSub = miniText("MiniSub", 20, 12, Enum.Font.GothamMedium, 9, Color3.fromRGB(140, 140, 140))
-		miniSub.Text = "00:00:00"
-		local chips = {} -- soft circle behind + and x
-		for _, bname in ipairs({ "Close", "Minimize" }) do
-			local btn = main:FindFirstChild(bname, true)
-			if btn then
-				local chip = Instance.new("Frame")
-				chip.Name, chip.BorderSizePixel = "Chip", 0
-				chip.BackgroundColor3, chip.BackgroundTransparency = Color3.new(1, 1, 1), 0.92
-				chip.AnchorPoint, chip.Position, chip.Size = Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.5), UDim2.fromOffset(22, 22)
-				Instance.new("UICorner", chip).CornerRadius = UDim.new(1, 0)
-				chip.Parent = btn
-				table.insert(chips, chip)
-			end
-		end
-		local hubCorner = main:FindFirstChildOfClass("UICorner") or Instance.new("UICorner", main)
-		local fullRadius = hubCorner.CornerRadius
-		local iconCorner = icon:FindFirstChildOfClass("UICorner")
-		local function miniStyle(mini)
-			miniName.Visible, miniSub.Visible = mini, mini
-			for _, chip in ipairs(chips) do chip.Visible = mini end
-			info.Visible, line.Visible = not mini, not mini
-			hubCorner.CornerRadius = mini and UDim.new(0, 12) or fullRadius
-			iconCorner.CornerRadius = mini and UDim.new(0, 8) or UDim.new(1, 0)
-			icon.Position = UDim2.new(0, mini and 7 or 5, 0.5, 0)
-			iconStroke.Transparency = mini and 0.85 or 0.6
-			frameStroke.Transparency = mini and 0.86 or 0.8
-			main.BackgroundTransparency = mini and 0.08 or BG_ALPHA
-		end
-		miniStyle(main.Size.Y.Offset <= TOPH)
+		-- minimized = the menu disappears and only a round floating button stays (tap: open, hold and drag: move)
+		local UIS = game:GetService("UserInputService")
+		local orb = Instance.new("ImageButton")
+		orb.Name, orb.AutoButtonColor, orb.Visible = "NeoOrb", false, false
+		orb.AnchorPoint, orb.Position, orb.Size = Vector2.new(0.5, 0.5), UDim2.new(0, 46, 0.3, 0), UDim2.fromOffset(46, 46)
+		orb.BackgroundColor3, orb.Image = Color3.new(0, 0, 0), "rbxassetid://91752692737186"
+		orb.ScaleType = Enum.ScaleType.Crop
+		Instance.new("UICorner", orb).CornerRadius = UDim.new(1, 0)
+		local ring = Instance.new("UIStroke", orb)
+		ring.Color, ring.Thickness, ring.Transparency = Color3.new(1, 1, 1), 1.5, 0.45
+		ring.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+		local orbScale = Instance.new("UIScale", orb)
+		orb.Parent = gui
 
-		-- minimized: hide the title; small pop when minimizing / restoring
+		local function isPress(i) return i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch end
+		local pressAt, startPos, moved
+		orb.MouseEnter:Connect(function() tw(orbScale, 0.15, { Scale = 1.08 }); tw(ring, 0.15, { Transparency = 0 }) end)
+		orb.MouseLeave:Connect(function() tw(orbScale, 0.2, { Scale = 1 }); tw(ring, 0.2, { Transparency = 0.45 }) end)
+		orb.InputBegan:Connect(function(i)
+			if isPress(i) then
+				pressAt, startPos, moved = i.Position, orb.Position, false
+				tw(orbScale, 0.08, { Scale = 0.92 })
+			end
+		end)
+		UIS.InputChanged:Connect(function(i)
+			if not pressAt then return end
+			if i.UserInputType ~= Enum.UserInputType.MouseMovement and i.UserInputType ~= Enum.UserInputType.Touch then return end
+			local d = i.Position - pressAt
+			if math.abs(d.X) + math.abs(d.Y) > 6 then moved = true end
+			if moved then
+				orb.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+			end
+		end)
+		UIS.InputEnded:Connect(function(i)
+			if not pressAt or not isPress(i) then return end
+			pressAt = nil
+			tw(orbScale, 0.12, { Scale = 1 })
+			if not moved then window.MinimizeBtn() end -- restore the menu
+		end)
+
 		local lastMini = main.Size.Y.Offset <= TOPH
 		main:GetPropertyChangedSignal("Size"):Connect(function()
 			local mini = main.Size.Y.Offset <= TOPH
-			if title then title.Visible = not mini end
-			miniStyle(mini)
-			if mini ~= lastMini then
-				lastMini = mini
-				hovering, pressing, dragging = false, false, false
-				restScale = mini and MINI_SCALE or 1
+			if mini == lastMini then return end
+			lastMini = mini
+			orb.Visible = mini
+			main.Visible = not mini
+			if mini then
+				orbScale.Scale = 0.6
+				tw(orbScale, 0.22, { Scale = 1 })
+			else
 				task.defer(function()
-					animating = false -- Position was just set by the library: re-capture it
-					appliedX, appliedY = 0, 0
-					if mini then
-						if miniPos then main.Position = miniPos end
-						animate(1, restScale, 0.24, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
-					else
-						animate(0.9, 1, 0.22, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
-					end
+					animating, appliedX, appliedY = false, 0, 0 -- Position was just set by the library
+					animate(0.92, 1, 0.22, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 				end)
 			end
 		end)
+		-- hotkey while minimized opens the menu
+		window.Minimize = function()
+			if lastMini then window.MinimizeBtn() else Win.ToggleMenu() end
+		end
 
-		-- minimized bar: grows a little on hover, squeezes on press; the + / x buttons react too
-		local function settleMini()
-			if main.Size.Y.Offset > TOPH then return end
-			local target = (pressing and not dragging) and 0.96 or ((hovering or dragging) and 1.02 or MINI_SCALE)
-			restScale = target
-			animate(uiScale.Scale, target, pressing and 0.08 or 0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-			tw(frameStroke, 0.16, { Transparency = (hovering or pressing) and 0.65 or 0.86 })
-		end
-		local function isPress(i) return i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch end
-		-- drag the minimized bar: follows the cursor 1:1 (no tween), clamped to the screen
-		local UIS = game:GetService("UserInputService")
-		local lastPos
-		local function overButtons(pos)
-			for _, bname in ipairs({ "Close", "Minimize" }) do
-				local b = main:FindFirstChild(bname, true)
-				if b then
-					local ap, as = b.AbsolutePosition, b.AbsoluteSize
-					if pos.X >= ap.X - 6 and pos.X <= ap.X + as.X + 6 and pos.Y >= ap.Y - 6 and pos.Y <= ap.Y + as.Y + 6 then return true end
-				end
-			end
-			return false
-		end
-		local function endDrag()
-			if dragging then
-				local P = main.Position
-				miniPos = animating and home or UDim2.new(P.X.Scale, P.X.Offset - appliedX, P.Y.Scale, P.Y.Offset - appliedY)
-			end
-			dragging, pressing, lastPos = false, false, nil
-			settleMini()
-		end
-		UIS.InputChanged:Connect(function(i)
-			if not lastPos or main.Size.Y.Offset > TOPH then return end
-			if i.UserInputType ~= Enum.UserInputType.MouseMovement and i.UserInputType ~= Enum.UserInputType.Touch then return end
-			local cur = Vector2.new(i.Position.X, i.Position.Y)
-			local dx, dy = cur.X - lastPos.X, cur.Y - lastPos.Y
-			if not dragging then
-				if math.abs(dx) + math.abs(dy) < 2 then return end
-				dragging = true
-				settleMini()
-			end
-			local cam = workspace.CurrentCamera
-			if cam then
-				local vp, ap, as = cam.ViewportSize, main.AbsolutePosition, main.AbsoluteSize
-				dx = math.clamp(ap.X + dx, 4, math.max(4, vp.X - as.X - 4)) - ap.X
-				dy = math.clamp(ap.Y + dy, 0, math.max(0, vp.Y - as.Y - 4)) - ap.Y
-			end
-			lastPos = cur
-			local P = main.Position
-			main.Position = UDim2.new(P.X.Scale, P.X.Offset + dx, P.Y.Scale, P.Y.Offset + dy)
-			if animating and home then home = UDim2.new(home.X.Scale, home.X.Offset + dx, home.Y.Scale, home.Y.Offset + dy) end
-		end)
-		UIS.InputEnded:Connect(function(i)
-			if lastPos and (i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch) then endDrag() end
-		end)
-		main.MouseEnter:Connect(function() hovering = true; settleMini() end)
-		main.MouseLeave:Connect(function() hovering = false; if not pressing then settleMini() end end)
-		topBar.InputBegan:Connect(function(i)
-			if isPress(i) and main.Size.Y.Offset <= TOPH and not overButtons(Vector2.new(i.Position.X, i.Position.Y)) then
-				pressing, lastPos = true, Vector2.new(i.Position.X, i.Position.Y)
-				settleMini()
-			end
-		end)
-		-- release is handled globally above (the cursor may leave the bar while dragging)
 		for _, bname in ipairs({ "Close", "Minimize" }) do
-			local b = main:FindFirstChild(bname, true)
-			if b and b:IsA("ImageButton") then
-				local sc = Instance.new("UIScale", b)
-				local over = false
-				b.MouseEnter:Connect(function() over = true; tw(sc, 0.14, { Scale = 1.1 }); tw(b, 0.14, { ImageColor3 = STYLE.accent2 }) end)
-				b.MouseLeave:Connect(function() over = false; tw(sc, 0.18, { Scale = 1 }); tw(b, 0.18, { ImageColor3 = Color3.new(1, 1, 1) }) end)
-				b.MouseButton1Down:Connect(function() tw(sc, 0.08, { Scale = 0.82 }) end)
-				b.MouseButton1Up:Connect(function() tw(sc, 0.12, { Scale = over and 1.1 or 1 }) end)
+			local btn = main:FindFirstChild(bname, true)
+			if btn and btn:IsA("ImageButton") then
+				local sc = Instance.new("UIScale", btn)
+				btn.MouseEnter:Connect(function() tw(sc, 0.14, { Scale = 1.1 }) end)
+				btn.MouseLeave:Connect(function() tw(sc, 0.18, { Scale = 1 }) end)
 			end
 		end
 
@@ -1205,11 +1136,7 @@ function Library:CreateWindow(o)
 		task.spawn(function()
 			while clock.Parent and gui.Parent do
 				local t = math.floor(os.clock() - start)
-				if main.Size.Y.Offset <= TOPH then
-					miniSub.Text = string.format("%02d:%02d:%02d", math.floor(t / 3600), math.floor(t / 60) % 60, t % 60)
-				else
-					clock.Text = string.format("%02d:%02d:%02d | %d FPS", math.floor(t / 3600), math.floor(t / 60) % 60, t % 60, frames)
-				end
+				clock.Text = string.format("%02d:%02d:%02d | %d FPS", math.floor(t / 3600), math.floor(t / 60) % 60, t % 60, frames)
 				frames = 0
 				dot.BackgroundColor3 = (t >= RED_AT and Color3.fromRGB(235, 60, 60))
 					or (t >= YELLOW_AT and Color3.fromRGB(245, 200, 40))
