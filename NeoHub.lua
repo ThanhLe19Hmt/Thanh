@@ -965,16 +965,42 @@ function Library:CreateWindow(o)
 			if sub then sub.Visible = false end -- hide the "by ..." line
 		end
 
-		-- round icon next to the left border
-		local icon = Instance.new("ImageLabel")
-		icon.Name, icon.BackgroundTransparency = "HubIcon", 1
-		icon.Image = "rbxassetid://91752692737186"
+		-- "N" that flickers, bursts away, comes back, forever
+		local function blinkN(parent, size)
+			local n = Instance.new("TextLabel")
+			n.Name, n.BackgroundTransparency, n.Text = "BlinkN", 1, "N"
+			n.AnchorPoint, n.Position, n.Size = Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.5), UDim2.fromScale(1, 1)
+			n.Font, n.TextSize, n.TextColor3 = Enum.Font.GothamBlack, size, Color3.new(1, 1, 1)
+			n.TextStrokeColor3 = Color3.new(1, 1, 1)
+			local scale = Instance.new("UIScale", n)
+			n.Parent = parent
+			local function show(a) n.TextTransparency, n.TextStrokeTransparency = a, 0.6 + a * 0.4 end
+			task.spawn(function()
+				while n.Parent do
+					scale.Scale = 1
+					for _ = 1, 4 do -- flicker
+						show(0); task.wait(0.14)
+						show(0.85); task.wait(0.09)
+					end
+					show(0); task.wait(0.5)
+					tw(scale, 0.25, { Scale = 2.2 }) -- boom
+					tw(n, 0.25, { TextTransparency = 1, TextStrokeTransparency = 1 })
+					task.wait(1.2)
+				end
+			end)
+		end
+
+		-- square icon next to the left border
+		local icon = Instance.new("Frame")
+		icon.Name, icon.BorderSizePixel, icon.BackgroundColor3 = "HubIcon", 0, Color3.new(0, 0, 0)
+		icon.ClipsDescendants = true
 		icon.AnchorPoint, icon.Position = Vector2.new(0, 0.5), UDim2.new(0, 5, 0.5, 0)
 		icon.Size = UDim2.fromOffset(26, 26)
-		Instance.new("UICorner", icon).CornerRadius = UDim.new(1, 0)
+		Instance.new("UICorner", icon).CornerRadius = UDim.new(0, 6)
 		local iconStroke = Instance.new("UIStroke", icon)
 		iconStroke.Color, iconStroke.Thickness, iconStroke.Transparency = Color3.new(1, 1, 1), 1, 0.6
 		icon.Parent = topBar
+		blinkN(icon, 18)
 
 		-- blue border around the menu
 		local frameStroke = Instance.new("UIStroke", main)
@@ -1104,14 +1130,14 @@ function Library:CreateWindow(o)
 		local orb = Instance.new("ImageButton")
 		orb.Name, orb.AutoButtonColor, orb.Visible = "NeoOrb", false, false
 		orb.AnchorPoint, orb.Position, orb.Size = Vector2.new(0.5, 0.5), UDim2.new(0, 46, 0.3, 0), UDim2.fromOffset(46, 46)
-		orb.BackgroundColor3, orb.Image = Color3.new(0, 0, 0), "rbxassetid://91752692737186"
-		orb.ScaleType = Enum.ScaleType.Crop
-		Instance.new("UICorner", orb).CornerRadius = UDim.new(1, 0)
+		orb.BackgroundColor3, orb.Image = Color3.new(0, 0, 0), ""
+		Instance.new("UICorner", orb).CornerRadius = UDim.new(0, 10)
 		local ring = Instance.new("UIStroke", orb)
 		ring.Color, ring.Thickness, ring.Transparency = Color3.new(1, 1, 1), 1.5, 0.45
 		ring.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 		local orbScale = Instance.new("UIScale", orb)
 		orb.Parent = gui
+		blinkN(orb, 28)
 
 		local function isPress(i) return i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch end
 		local pressAt, startPos, moved
