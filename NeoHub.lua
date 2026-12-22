@@ -895,6 +895,17 @@ function Library:CreateWindow(o)
 	Win = { Redz = window, ConfigElements = {}, MainFrame = gui and gui:FindFirstChild("Hub") }
 	Win.Accent = ACCENT
 
+	-- master switch for N background + effects (saved)
+	local FX_FILE = "MarvenRiz_Effects.txt"
+	Win.Effects = true
+	pcall(function() if isfile and isfile(FX_FILE) then Win.Effects = readfile(FX_FILE) ~= "off" end end)
+	Win.GetEffects = function() return Win.Effects end
+	Win.SetEffects = function(v)
+		Win.Effects = v and true or false
+		if writefile then pcall(writefile, FX_FILE, Win.Effects and "on" or "off") end
+		if Win.ApplyBackground then Win.ApplyBackground() end
+	end
+
 	-- transparent "glass" background (bigger number = more see-through)
 	local BG_ALPHA, CARD_ALPHA = 0.3, 0.4
 	if Win.MainFrame then
@@ -936,10 +947,12 @@ function Library:CreateWindow(o)
 		local enabled = true
 		pcall(function() if isfile and isfile(BG_FILE) then enabled = readfile(BG_FILE) ~= "off" end end)
 		local function apply()
-			bg.Visible = enabled
-			Win.MainFrame.BackgroundColor3 = enabled and Color3.new(0, 0, 0) or Win.MainFrame.BackgroundColor3
-			Win.MainFrame.BackgroundTransparency = enabled and 0 or BG_ALPHA
+			local on = enabled and Win.Effects
+			bg.Visible = on
+			Win.MainFrame.BackgroundColor3 = on and Color3.new(0, 0, 0) or Win.MainFrame.BackgroundColor3
+			Win.MainFrame.BackgroundTransparency = on and 0 or BG_ALPHA
 		end
+		Win.ApplyBackground = apply
 		Win.GetBackground = function() return enabled end
 		Win.SetBackground = function(v)
 			enabled = v and true or false
@@ -994,6 +1007,10 @@ function Library:CreateWindow(o)
 			end
 			task.spawn(function()
 				while n.Parent do
+					if not Win.Effects then -- plain static N
+						scale.Scale, n.TextTransparency, n.TextStrokeTransparency = 1, 0, 0.6
+						repeat task.wait(0.2) until Win.Effects or not n.Parent
+					end
 					-- boom in
 					scale.Scale, n.TextTransparency, n.TextStrokeTransparency = 2.2, 0, 0.6
 					TweenService:Create(scale, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
@@ -1186,11 +1203,23 @@ function Library:CreateWindow(o)
 		end
 		local function hideMenu(pos, size)
 			menuOpen = false
-			main.Visible = false
-			dustFx(pos, size, false)
+			if Win.Effects then
+				main.Visible = false
+				dustFx(pos, size, false)
+				return
+			end
+			stopFx()
+			if main.Size.Y.Offset <= TOPH then main.Visible = false return end
+			animate(restScale, restScale * 0.9, 0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.In, function() main.Visible = false end)
 		end
 		local function showMenu()
 			menuOpen = true
+			if not Win.Effects then
+				stopFx()
+				main.Visible = true
+				animate(restScale * 0.92, restScale, 0.22, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+				return
+			end
 			main.Visible = false
 			dustFx(main.AbsolutePosition, main.AbsoluteSize, true, function() main.Visible = true end)
 		end
@@ -1236,7 +1265,7 @@ function Library:CreateWindow(o)
 					return
 				end
 				main.Position = UDim2.new(target.X.Scale, p.X.Offset + dx * a, target.Y.Scale, p.Y.Offset + dy * a)
-				if math.abs(dx) + math.abs(dy) > 4 and os.clock() - lastGhost > 0.04 then
+				if Win.Effects and math.abs(dx) + math.abs(dy) > 4 and os.clock() - lastGhost > 0.04 then
 					lastGhost = os.clock()
 					ghost()
 				end
@@ -1337,6 +1366,7 @@ function Library:CreateWindow(o)
 		main.Visible = false
 		task.spawn(function()
 			local ok, err = pcall(function()
+				if not Win.Effects then main.Visible = true return end -- no welcome screen
 				local TS = game:GetService("TweenService")
 				local intro = Instance.new("ScreenGui")
 				intro.Name, intro.ResetOnSpawn, intro.DisplayOrder = "NeoIntro", false, 1000
@@ -1824,6 +1854,7 @@ function SaveManager:BuildConfigTab()
 	s:Button({ Title = "Load", Desc = "Apply the selected profile", Callback = function()
 		notify(self:Load(name), "Loaded profile: " .. name)
 	end })
+	s:Toggle({ Title = "Visual Effects", Desc = "N background, dust and afterimage effects", NoConfig = true, Value = Win.GetEffects(), Callback = function(v) Win.SetEffects(v) end })
 	autoTog = s:Toggle({ Title = "Auto-load on start", Desc = "Load the selected profile automatically next time", NoConfig = true, Value = isAutoload(name) and true or false, Callback = function(v)
 		local ok = canFile and pcall(function()
 			ensureFolder()
