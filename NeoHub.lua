@@ -965,7 +965,7 @@ function Library:CreateWindow(o)
 			if sub then sub.Visible = false end -- hide the "by ..." line
 		end
 
-		-- "N" that flickers, bursts away, comes back, forever
+		-- "N" booms in, slowly fades, crumbles into dust, repeat
 		local function blinkN(parent, size)
 			local n = Instance.new("TextLabel")
 			n.Name, n.BackgroundTransparency, n.Text = "BlinkN", 1, "N"
@@ -974,18 +974,35 @@ function Library:CreateWindow(o)
 			n.TextStrokeColor3 = Color3.new(1, 1, 1)
 			local scale = Instance.new("UIScale", n)
 			n.Parent = parent
-			local function show(a) n.TextTransparency, n.TextStrokeTransparency = a, 0.6 + a * 0.4 end
+			local function dust()
+				for _ = 1, 28 do
+					local p = Instance.new("Frame")
+					local x, y = (math.random() - 0.5) * size * 0.7, (math.random() - 0.5) * size * 0.75
+					p.BorderSizePixel, p.BackgroundColor3 = 0, Color3.new(1, 1, 1)
+					p.AnchorPoint, p.Position = Vector2.new(0.5, 0.5), UDim2.new(0.5, x, 0.5, y)
+					p.Size = UDim2.fromOffset(2, 2)
+					p.BackgroundTransparency, p.ZIndex = 1, n.ZIndex + 1
+					p.Parent = parent
+					task.delay(math.random() * 0.6, function() -- staggered so it crumbles gradually
+						p.BackgroundTransparency = 0.1
+						local t = 0.7 + math.random() * 0.5
+						tw(p, t, { Position = UDim2.new(0.5, x + math.random(-4, 16), 0.5, y - math.random(2, 18)),
+							BackgroundTransparency = 1, Size = UDim2.fromOffset(1, 1) })
+						task.delay(t, function() p:Destroy() end)
+					end)
+				end
+			end
 			task.spawn(function()
 				while n.Parent do
-					scale.Scale = 1
-					for _ = 1, 4 do -- flicker
-						show(0); task.wait(0.14)
-						show(0.85); task.wait(0.09)
-					end
-					show(0); task.wait(0.5)
-					tw(scale, 0.25, { Scale = 2.2 }) -- boom
-					tw(n, 0.25, { TextTransparency = 1, TextStrokeTransparency = 1 })
-					task.wait(1.2)
+					-- boom in
+					scale.Scale, n.TextTransparency, n.TextStrokeTransparency = 2.2, 0, 0.6
+					TweenService:Create(scale, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+					task.wait(1.5)
+					tw(n, 1.5, { TextTransparency = 0.6, TextStrokeTransparency = 0.85 }) -- slow fade
+					task.wait(1.5)
+					dust()
+					tw(n, 0.8, { TextTransparency = 1, TextStrokeTransparency = 1 })
+					task.wait(2)
 				end
 			end)
 		end
@@ -993,7 +1010,6 @@ function Library:CreateWindow(o)
 		-- square icon next to the left border
 		local icon = Instance.new("Frame")
 		icon.Name, icon.BorderSizePixel, icon.BackgroundColor3 = "HubIcon", 0, Color3.new(0, 0, 0)
-		icon.ClipsDescendants = true
 		icon.AnchorPoint, icon.Position = Vector2.new(0, 0.5), UDim2.new(0, 5, 0.5, 0)
 		icon.Size = UDim2.fromOffset(26, 26)
 		Instance.new("UICorner", icon).CornerRadius = UDim.new(0, 6)
