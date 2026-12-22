@@ -24,6 +24,7 @@ rep('return UDim2.fromOffset(152, ScrollSize)', 'return UDim2.fromOffset(152, Sc
 rep('Option.Stats = not Option.Stats', 'if not Option.Stats and Configs.MaxSelect then local n = 0; for _, v in pairs(Selected) do if v then n = n + 1 end end; if n >= Configs.MaxSelect then if Configs.OnMax then Configs.OnMax() end return end end; Option.Stats = not Option.Stats')
 rep('New.MouseEnter:Connect(function()\n\t\tNew.BackgroundTransparency = 0.4\n\tend)\n\tNew.MouseLeave:Connect(function()\n\t\tNew.BackgroundTransparency = 0\n\tend)', 'New.MouseEnter:Connect(function() TweenService:Create(New, TweenInfo.new(0.18, Enum.EasingStyle.Quad), {BackgroundTransparency = 0.65}):Play() end)\n\tNew.MouseLeave:Connect(function() TweenService:Create(New, TweenInfo.new(0.25, Enum.EasingStyle.Quad), {BackgroundTransparency = 0.4}):Play() end)') -- smooth hover
 rep('Font = Enum.Font.GothamBold,\n\t\t\t\tTextScaled = true,', 'Font = Enum.Font.GothamMedium,\n\t\t\t\tTextScaled = false, TextSize = 10, TextTruncate = "AtEnd",') -- dropdown value: normal size instead of huge scaled text
+rep('local Label = {}\n\tfunction Label:SetTitle(NewTitle)', 'Instance.new("UISizeConstraint", DescL).MinSize = Vector2.new(150, 0)\n\tlocal Label = {}\n\tfunction Label:SetTitle(NewTitle)') -- description never collapses to 1 letter per line
 source = source:gsub("Comnection", "Connection") -- fix typo in Redz SetTheme
 print("[LOAD] " .. os.clock() .. " loaded, running library"); local redz = loadstring(source)()
 
