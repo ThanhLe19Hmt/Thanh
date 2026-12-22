@@ -1131,13 +1131,71 @@ function Library:CreateWindow(o)
 			end)
 			tw:Play()
 		end
-		Win.ToggleMenu = function()
-			if main.Visible then
-				animate(restScale, restScale * 0.9, 0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.In, function() main.Visible = false end)
-			else
-				main.Visible = true
-				animate(restScale * 0.9, restScale, 0.24, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+		-- dust effect: the menu rectangle crumbles away / assembles from particles
+		local fxGui, fxToken, menuOpen = nil, 0, true
+		local lastPos, lastSize = main.AbsolutePosition, main.AbsoluteSize
+		local function remember()
+			if main.Visible and main.Size.Y.Offset > TOPH then lastPos, lastSize = main.AbsolutePosition, main.AbsoluteSize end
+		end
+		main:GetPropertyChangedSignal("AbsolutePosition"):Connect(remember)
+		main:GetPropertyChangedSignal("AbsoluteSize"):Connect(remember)
+
+		local function stopFx()
+			fxToken = fxToken + 1
+			if fxGui then fxGui:Destroy(); fxGui = nil end
+		end
+		local function dustFx(pos, size, assemble, done)
+			stopFx()
+			local tok = fxToken
+			local g = Instance.new("ScreenGui")
+			g.Name, g.ResetOnSpawn, g.DisplayOrder, g.IgnoreGuiInset = "NeoDust", false, 999, true
+			local root = Instance.new("Frame", g)
+			root.BackgroundTransparency, root.Size = 1, UDim2.fromScale(1, 1)
+			g.Parent = guiParent()
+			fxGui = g
+			local origin = pos - root.AbsolutePosition
+			local COLS, ROWS = 18, 12
+			local w, h = size.X / COLS, size.Y / ROWS
+			for c = 0, COLS - 1 do
+				for r = 0, ROWS - 1 do
+					local home = UDim2.fromOffset(origin.X + (c + 0.5) * w, origin.Y + (r + 0.5) * h)
+					local away = home + UDim2.fromOffset(math.random(20, 90), -math.random(10, 80))
+					local full = UDim2.fromOffset(math.ceil(w) + 1, math.ceil(h) + 1)
+					local p = Instance.new("Frame")
+					p.BorderSizePixel, p.AnchorPoint = 0, Vector2.new(0.5, 0.5)
+					p.BackgroundColor3 = math.random() < 0.1 and Color3.fromRGB(215, 215, 215) or Color3.fromRGB(14, 14, 14)
+					p.Position, p.Size = assemble and away or home, assemble and UDim2.fromOffset(2, 2) or full
+					p.BackgroundTransparency = assemble and 1 or 0
+					p.Parent = root
+					local sweep = (assemble and c or COLS - 1 - c) / COLS
+					task.delay(sweep * 0.5 + math.random() * 0.2, function()
+						if tok ~= fxToken then return end
+						TweenService:Create(p, TweenInfo.new(0.55, Enum.EasingStyle.Quad, assemble and Enum.EasingDirection.Out or Enum.EasingDirection.In), {
+							Position = assemble and home or away,
+							Size = assemble and full or UDim2.fromOffset(1, 1),
+							BackgroundTransparency = assemble and 0 or 1,
+						}):Play()
+					end)
+				end
 			end
+			task.delay(1.3, function()
+				if tok ~= fxToken then return end
+				stopFx()
+				if done then done() end
+			end)
+		end
+		local function hideMenu(pos, size)
+			menuOpen = false
+			main.Visible = false
+			dustFx(pos, size, false)
+		end
+		local function showMenu()
+			menuOpen = true
+			main.Visible = false
+			dustFx(main.AbsolutePosition, main.AbsoluteSize, true, function() main.Visible = true end)
+		end
+		Win.ToggleMenu = function()
+			if menuOpen then hideMenu(lastPos, lastSize) else showMenu() end
 		end
 		window.Minimize = function() Win.ToggleMenu() end -- the hotkey calls window:Minimize()
 
@@ -1187,14 +1245,15 @@ function Library:CreateWindow(o)
 			if mini == lastMini then return end
 			lastMini = mini
 			orb.Visible = mini
-			main.Visible = not mini
 			if mini then
+				hideMenu(lastPos, lastSize)
 				orbScale.Scale = 0.6
 				tw(orbScale, 0.22, { Scale = 1 })
 			else
+				main.Visible = false
 				task.defer(function()
 					animating, appliedX, appliedY = false, 0, 0 -- Position was just set by the library
-					animate(0.92, 1, 0.22, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+					showMenu()
 				end)
 			end
 		end)
