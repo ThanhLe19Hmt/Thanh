@@ -1201,6 +1201,67 @@ function Library:CreateWindow(o)
 
 		-- minimized = the menu disappears and only a round floating button stays (tap: open, hold and drag: move)
 		local UIS = game:GetService("UserInputService")
+
+		-- smooth drag by the title bar, with afterimages
+		local dragPos -- last place the user put the menu
+		do
+			local dragInput, from, startPos, target, lastGhost = nil, nil, nil, nil, 0
+			local conn
+			local function ghost()
+				local g = Instance.new("Frame")
+				g.Name, g.BorderSizePixel = "NeoGhost", 0
+				g.AnchorPoint, g.Position, g.Size = main.AnchorPoint, main.Position, main.Size
+				g.BackgroundColor3, g.BackgroundTransparency = Color3.fromRGB(215, 215, 215), 0.85
+				g.ZIndex = main.ZIndex - 1
+				Instance.new("UICorner", g).CornerRadius = UDim.new(0, 8)
+				Instance.new("UIScale", g).Scale = uiScale.Scale
+				local st = Instance.new("UIStroke", g)
+				st.Color, st.Transparency = Color3.new(1, 1, 1), 0.6
+				g.Parent = main.Parent
+				tw(g, 0.3, { BackgroundTransparency = 1 })
+				tw(st, 0.3, { Transparency = 1 })
+				task.delay(0.3, function() g:Destroy() end)
+			end
+			local function stop()
+				if conn then conn:Disconnect(); conn = nil end
+			end
+			local function step(dt)
+				if not main.Visible then dragInput = nil; stop(); return end
+				local a = 1 - math.exp(-22 * dt) -- frame-rate independent smoothing
+				local p = main.Position
+				local dx, dy = target.X.Offset - p.X.Offset, target.Y.Offset - p.Y.Offset
+				if math.abs(dx) + math.abs(dy) < 0.6 then
+					main.Position = target
+					if not dragInput then stop() end
+					return
+				end
+				main.Position = UDim2.new(target.X.Scale, p.X.Offset + dx * a, target.Y.Scale, p.Y.Offset + dy * a)
+				if math.abs(dx) + math.abs(dy) > 4 and os.clock() - lastGhost > 0.04 then
+					lastGhost = os.clock()
+					ghost()
+				end
+			end
+			topBar.Active = true
+			topBar.InputBegan:Connect(function(i)
+				if animating or (i.UserInputType ~= Enum.UserInputType.MouseButton1 and i.UserInputType ~= Enum.UserInputType.Touch) then return end
+				dragInput, from, startPos = i, i.Position, main.Position
+				target = startPos
+				if not conn then conn = game:GetService("RunService").RenderStepped:Connect(step) end
+			end)
+			UIS.InputChanged:Connect(function(i)
+				if not dragInput then return end
+				if i.UserInputType ~= Enum.UserInputType.MouseMovement and i ~= dragInput then return end
+				local k = main.AbsoluteSize.X / (main.Size.X.Offset * uiScale.Scale) -- screen pixels per offset
+				local d = (i.Position - from) / k
+				target = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+				dragPos = target
+			end)
+			UIS.InputEnded:Connect(function(i)
+				if dragInput and (i == dragInput or i.UserInputType == Enum.UserInputType.MouseButton1) then dragInput = nil end
+			end)
+			main.Destroying:Connect(stop)
+		end
+
 		local orb = Instance.new("ImageButton")
 		orb.Name, orb.AutoButtonColor, orb.Visible = "NeoOrb", false, false
 		orb.AnchorPoint, orb.Position, orb.Size = Vector2.new(0.5, 0.5), UDim2.new(0, 46, 0.3, 0), UDim2.fromOffset(46, 46)
@@ -1253,6 +1314,7 @@ function Library:CreateWindow(o)
 				main.Visible = false
 				task.defer(function()
 					animating, appliedX, appliedY = false, 0, 0 -- Position was just set by the library
+					if dragPos then main.Position = dragPos end -- reopen where it was dragged to
 					showMenu()
 				end)
 			end
