@@ -8,6 +8,7 @@ local GAMES = {
     { "Jood Piece",         "Jood%20Piece.lua",           117676969731858 },
     { "Arise Crossover",    "Arise%20Crossover.lua",      87039211657390, 128336380114944 },
     { "Sailor Piece",    "Sailor%20Piece.lua",      77747658251236 },
+	{ "Blox Fruit",    "BloxFruit.lua",      85211729168715 },
 }
 
 local HttpService = game:GetService("HttpService")
