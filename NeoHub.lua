@@ -974,6 +974,7 @@ function Library:CreateWindow(o)
 		end
 		if title then
 			title.Position = UDim2.new(0, 36, 0.5, 0)
+			title.TextColor3 = Color3.fromRGB(0, 170, 255) -- title color (change here)
 			local sub = title:FindFirstChild("SubTitle")
 			if sub then sub.Visible = false end -- hide the "by ..." line
 		end
