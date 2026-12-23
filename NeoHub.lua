@@ -1174,6 +1174,17 @@ function Library:CreateWindow(o)
 			local origin = pos - root.AbsolutePosition
 			local COLS, ROWS = 18, 12
 			local w, h = size.X / COLS, size.Y / ROWS
+			-- hide: every tile is sucked into the menu icon, closest tiles first
+			local icon = not assemble and gui:FindFirstChild("NeoOrb")
+			local target, maxDist = nil, 1
+			if icon then
+				target = icon.AbsolutePosition + icon.AbsoluteSize / 2
+				for _, x in ipairs({ pos.X, pos.X + size.X }) do
+					for _, y in ipairs({ pos.Y, pos.Y + size.Y }) do
+						maxDist = math.max(maxDist, (Vector2.new(x, y) - target).Magnitude)
+					end
+				end
+			end
 			for c = 0, COLS - 1 do
 				for r = 0, ROWS - 1 do
 					local home = UDim2.fromOffset(origin.X + (c + 0.5) * w, origin.Y + (r + 0.5) * h)
@@ -1185,6 +1196,18 @@ function Library:CreateWindow(o)
 					p.Position, p.Size = assemble and away or home, assemble and UDim2.fromOffset(2, 2) or full
 					p.BackgroundTransparency = assemble and 1 or 0
 					p.Parent = root
+					if target then
+						local dist = (pos + Vector2.new((c + 0.5) * w, (r + 0.5) * h) - target).Magnitude
+						task.delay(dist / maxDist * 0.4, function()
+							if tok ~= fxToken then return end
+							local t = target - root.AbsolutePosition
+							TweenService:Create(p, TweenInfo.new(0.55, Enum.EasingStyle.Quart, Enum.EasingDirection.In), {
+								Position = UDim2.fromOffset(t.X, t.Y), Size = UDim2.fromOffset(1, 1),
+							}):Play()
+							task.delay(0.55, function() p:Destroy() end)
+						end)
+						continue
+					end
 					local sweep = (assemble and c or COLS - 1 - c) / COLS
 					task.delay(sweep * 0.5 + math.random() * 0.2, function()
 						if tok ~= fxToken then return end
