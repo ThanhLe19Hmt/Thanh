@@ -514,44 +514,78 @@ end
 ---------------------------------------------------------------- style
 local STYLE = {
 	accent = Color3.fromRGB(215, 215, 215), accent2 = Color3.fromRGB(255, 255, 255),
-	cardBg = Color3.fromRGB(14, 14, 14), line = Color3.fromRGB(65, 65, 65),
+	cardBg = Color3.fromRGB(30, 30, 36), line = Color3.fromRGB(65, 65, 65),
 }
 local function tw(o, t, props)
 	TweenService:Create(o, TweenInfo.new(t, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), props):Play()
 end
 -- every element: rounded card with a thin outline that lights up smoothly on hover
+function STYLE.corner(o, r)
+	local c = o:FindFirstChildOfClass("UICorner") or Instance.new("UICorner", o)
+	c.CornerRadius = UDim.new(0, r)
+end
+function STYLE.stroke(o, transparency)
+	local st = o:FindFirstChild("CardStroke") or Instance.new("UIStroke")
+	st.Name, st.Color, st.Thickness, st.Transparency = "CardStroke", Color3.new(1, 1, 1), 1, transparency
+	st.ApplyStrokeMode, st.Parent = Enum.ApplyStrokeMode.Border, o
+	return st
+end
+-- iOS-like switch: white track + black knob when on
+function STYLE.switch(card)
+	for _, holder in ipairs(card:GetChildren()) do
+		local slider = holder:IsA("Frame") and holder.Size == UDim2.fromOffset(35, 18) and holder:FindFirstChildOfClass("Frame")
+		local knob = slider and slider:FindFirstChildOfClass("Frame")
+		if knob then
+			holder.Size, knob.Size = UDim2.fromOffset(40, 22), UDim2.fromOffset(16, 16)
+			local function paint()
+				local on = knob.BackgroundTransparency < 0.4
+				tw(holder, 0.2, { BackgroundColor3 = on and Color3.new(1, 1, 1) or Color3.fromRGB(65, 65, 72) })
+				tw(knob, 0.2, { BackgroundColor3 = on and Color3.fromRGB(15, 15, 18) or Color3.new(1, 1, 1) })
+			end
+			knob:GetPropertyChangedSignal("BackgroundTransparency"):Connect(paint)
+			task.defer(paint)
+		end
+	end
+end
+-- every element: large rounded dark-glass card
 function STYLE.card(frame)
 	if not frame or not frame:IsA("TextButton") or frame:FindFirstChild("CardStroke") then return end
 	frame.BackgroundColor3 = STYLE.cardBg
-	local st = Instance.new("UIStroke")
-	st.Name, st.Color, st.Thickness, st.Transparency = "CardStroke", STYLE.line, 1, 0.2
-	st.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	st.Parent = frame
-	frame.MouseEnter:Connect(function() tw(st, 0.18, { Color = STYLE.accent, Transparency = 0 }) end)
-	frame.MouseLeave:Connect(function() tw(st, 0.25, { Color = STYLE.line, Transparency = 0.2 }) end)
+	STYLE.corner(frame, 12)
+	local st = STYLE.stroke(frame, 0.88)
+	frame.MouseEnter:Connect(function() tw(st, 0.18, { Transparency = 0.55 }) end)
+	frame.MouseLeave:Connect(function() tw(st, 0.25, { Transparency = 0.88 }) end)
+	task.defer(STYLE.switch, frame)
 end
--- section header: full-width colored background with a white accent bar on the left
+-- section header: small grey caption, no bar or fill
 function STYLE.section(frame)
 	if not frame then return end
-	frame.Size = UDim2.new(1, 0, 0, 30)
-	local fill = Instance.new("Frame")
-	fill.Name, fill.BorderSizePixel, fill.BackgroundColor3 = "SectionFill", 0, Color3.new(1, 1, 1)
-	fill.Size, fill.ZIndex = UDim2.fromScale(1, 1), frame.ZIndex
-	Instance.new("UICorner", fill).CornerRadius = UDim.new(0, 6)
-	local g = Instance.new("UIGradient", fill)
-	g.Color = ColorSequence.new(Color3.fromRGB(0, 130, 230), Color3.fromRGB(10, 45, 100)) -- header colors (change here)
-	fill.Parent = frame
-	local bar = Instance.new("Frame")
-	bar.Name, bar.BorderSizePixel, bar.BackgroundColor3 = "AccentBar", 0, STYLE.accent2
-	bar.AnchorPoint, bar.Position, bar.Size = Vector2.new(0, 0.5), UDim2.new(0, 6, 0.5, 0), UDim2.fromOffset(3, 16)
-	bar.ZIndex = frame.ZIndex + 1
-	Instance.new("UICorner", bar).CornerRadius = UDim.new(1, 0)
-	bar.Parent = frame
+	frame.Size = UDim2.new(1, 0, 0, 24)
 	local lbl = frame:FindFirstChildWhichIsA("TextLabel")
 	if lbl then
-		lbl.Position, lbl.Size = UDim2.new(0, 16, 0, 0), UDim2.new(1, -22, 1, 0)
-		lbl.TextSize, lbl.TextColor3, lbl.ZIndex = 13, Color3.new(1, 1, 1), frame.ZIndex + 1
+		lbl.Position, lbl.Size = UDim2.fromOffset(4, 0), UDim2.new(1, -4, 1, 0)
+		lbl.Font, lbl.TextSize, lbl.TextColor3 = Enum.Font.GothamBold, 11, Color3.fromRGB(160, 160, 170)
 	end
+end
+-- sidebar tab: rounded card, selected one becomes a white pill
+function STYLE.tab(btn)
+	if not btn:IsA("TextButton") then return end
+	local label = btn:FindFirstChildOfClass("TextLabel")
+	if not label then return end
+	local icon = btn:FindFirstChildOfClass("ImageLabel")
+	btn.Size = UDim2.new(1, 0, 0, 34)
+	STYLE.corner(btn, 10)
+	STYLE.stroke(btn, 0.9)
+	label.Font, label.TextSize = Enum.Font.GothamBold, 11
+	local function paint()
+		local on = label.TextTransparency < 0.15
+		local fg = on and Color3.fromRGB(12, 12, 14) or Color3.fromRGB(225, 225, 230)
+		btn.BackgroundColor3 = on and Color3.new(1, 1, 1) or STYLE.cardBg
+		label.TextColor3 = fg
+		if icon then icon.ImageColor3 = fg end
+	end
+	label:GetPropertyChangedSignal("TextTransparency"):Connect(paint)
+	paint()
 end
 
 ---------------------------------------------------------------- elements
@@ -901,7 +935,7 @@ function Library:CreateWindow(o)
 	Win.Accent = ACCENT
 
 	-- transparent "glass" background (bigger number = more see-through)
-	local BG_ALPHA, CARD_ALPHA = 0.3, 0.4
+	local BG_ALPHA, CARD_ALPHA = 0.12, 0.15
 	if Win.MainFrame then
 		local cardColor = redz.Themes.Darker["Color Hub 2"]
 		local function glass(o)
@@ -932,12 +966,20 @@ function Library:CreateWindow(o)
 		end
 		if title then
 			title.Position = UDim2.new(0, 10, 0.5, 0)
-			title.TextColor3 = Color3.fromRGB(0, 170, 255) -- title color (change here)
+			title.TextColor3, title.Font = Color3.new(1, 1, 1), Enum.Font.GothamBlack
 			local sub = title:FindFirstChild("SubTitle")
 			if sub then sub.Visible = false end -- hide the "by ..." line
 		end
 
-		-- blue border around the menu
+		STYLE.corner(main, 18)
+		local comps0 = main:FindFirstChild("Components")
+		local tabs0 = comps0 and comps0:FindFirstChild("Tab Scroll")
+		if tabs0 then
+			for _, b in ipairs(tabs0:GetChildren()) do STYLE.tab(b) end
+			tabs0.ChildAdded:Connect(function(b) task.defer(STYLE.tab, b) end)
+		end
+
+		-- soft border around the menu
 		local frameStroke = Instance.new("UIStroke", main)
 		frameStroke.Color, frameStroke.Thickness, frameStroke.Transparency = Color3.new(1, 1, 1), 1, 0.8
 		frameStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
